@@ -511,7 +511,7 @@ impl Plugin {
         } else {
             arrow(&painter, pos, scale, colour.gamma_multiply(alpha), Color32::WHITE.gamma_multiply(alpha));
         }
-        let name = self.failed.as_ref().map_or_else(|| "Agent".to_owned(), |(error, _)| format!("⚠ {}", clip(said(error))));
+        let name = self.failed.as_ref().map_or_else(|| "Agent".to_owned(), |(error, _)| format!("! {}", clip(said(error))));
         let under = if self.failed.is_some() { vec2(6.0, 27.0) } else { vec2(14.0, 18.0) };
         let below = tag(&painter, pos + under, &name, colour, ink(colour), alpha);
         if let Some(act) = act {
