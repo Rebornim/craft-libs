@@ -18,7 +18,7 @@ use serde_json::Value;
 use crate::control::ControlRequest;
 
 /// The most one request is acted out for, in seconds.
-pub const BUDGET: f64 = 1.1;
+pub const BUDGET: f64 = 1.3;
 /// The most a whole queue of requests is acted out for, in seconds: each gets a share of it.
 pub const QUEUE_BUDGET: f64 = 6.0;
 /// A request with less time than this left before its deadline runs at once.
@@ -26,8 +26,10 @@ const DEADLINE_MARGIN: std::time::Duration = std::time::Duration::from_secs(20);
 
 const GLIDE: f64 = 0.22;
 const LAND: f64 = 0.03;
-const CLICK: f64 = 0.18;
-const TRACE: f64 = 0.4;
+const CLICK: f64 = 0.22;
+const TRACE: f64 = 0.45;
+/// How long the plan waits for a control that is not drawn yet, such as the buttons of a tab just opened.
+const SETTLE: f64 = 0.12;
 const RIPPLE: f64 = 0.6;
 const GLOW: f64 = 1.5;
 const FAILED: f64 = 2.4;
@@ -509,7 +511,7 @@ impl Act {
         let own = [Stop::Control(String::new())];
         let stops: &[Stop] = if finds_itself { &own } else { &self.work.stops };
         let screen = host.context().content_rect();
-        self.places = stops
+        let mut fresh: Vec<(Vec<Pos2>, Option<Rect>)> = stops
             .iter()
             .filter_map(|stop| match stop {
                 Stop::Control(name) => {
@@ -522,8 +524,12 @@ impl Act {
             })
             .filter(|(path, _)| !path.is_empty() && path.iter().all(|p| p.is_finite() && screen.contains(*p)))
             .collect();
-        if self.skip_button && self.places.len() > 1 && self.places.first().is_some_and(|(_, button)| button.is_some()) {
-            self.places.remove(0);
+        if self.skip_button && fresh.len() > 1 && fresh.first().is_some_and(|(_, button)| button.is_some()) {
+            fresh.remove(0);
+        }
+        // Once planned, a control that closes (a gallery, a menu) must not shift the legs onto other places
+        if !self.planned || fresh.len() == self.places.len() {
+            self.places = fresh;
         }
     }
 
@@ -564,6 +570,10 @@ impl Plugin {
     fn step(&mut self, host: &WindowHost, now: f64, share: f64) -> bool {
         let Some(act) = self.act.as_mut() else { return true };
         act.place(host);
+        // A tab the app opened for this command draws its buttons a frame later: wait for them, briefly
+        if !act.planned && act.places.len() < act.work.stops.len().max(1) && now - act.leg_began < SETTLE {
+            return false;
+        }
         if !act.planned {
             let last_button = self.ran.as_ref().and_then(|(ran, _)| ran.button);
             act.plan(now, share, last_button);
@@ -694,6 +704,18 @@ impl Plugin {
                 self.lit = None;
             }
         }
+        // A shape being moved travels with the pointer, as its outline
+        if let (Some((Leg::Trace(_), (path, _))), Some(Act { work, .. })) = (place, act)
+            && let Some(start) = path.first()
+            && !work.outlines.is_empty()
+        {
+            let by = pos - *start;
+            for outline in work.outlines.iter().filter(|outline| outline.len() > 2) {
+                let mut moved: Vec<Pos2> = outline.iter().map(|p| *p + by).collect();
+                moved.push(moved[0]);
+                painter.extend(egui::Shape::dashed_line(&moved, Stroke::new(1.6, accent), 6.0, 4.0));
+            }
+        }
         // A box being drawn stretches out behind the pointer
         if let (Some((Leg::Trace(_), (path, _))), Some(Act { work, .. })) = (place, act)
             && let [from, _] = path.as_slice()
@@ -757,7 +779,13 @@ impl Plugin {
             _ => "Agent".to_owned(),
         };
         let under = if self.failed.is_some() { vec2(6.0, 27.0) } else { vec2(15.0, 18.0) };
-        let below = tag(&painter, pos + under, &name, colour, ink(colour), alpha);
+        // The name and the action's label move as one block: near the bottom edge both go above the pointer
+        let mut at = pos + under;
+        let stack = 19.0 + 5.0 + 22.0;
+        if at.y + stack + 4.0 > ctx.content_rect().bottom() {
+            at.y = pos.y - stack - 6.0;
+        }
+        let below = tag(&painter, at, &name, colour, ink(colour), alpha);
         // The action's name stays a moment after it ran, while what it changed glows
         let named = act.or(self.ran.as_ref().filter(|(_, at)| now - at < GLOW).map(|(ran, _)| ran));
         if let Some(act) = named {
