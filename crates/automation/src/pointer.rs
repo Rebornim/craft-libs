@@ -640,7 +640,7 @@ impl Plugin {
             Job::Draw => cross(&painter, pos, fill, edge),
             Job::Type => text_bar(&painter, pos, fill, edge),
             Job::Move => hand(&painter, pos, fill, edge),
-            Job::Fill => drop(&painter, pos, fill, edge),
+            Job::Fill => fill_drop(&painter, pos, fill, edge),
         }
         let name = match (&self.failed, self.landed) {
             (Some((error, _)), _) => format!("! {}", clip(said(error))),
@@ -766,19 +766,19 @@ fn text_bar(painter: &egui::Painter, at: Pos2, fill: Color32, edge: Color32) {
 fn hand(painter: &egui::Painter, at: Pos2, fill: Color32, edge: Color32) {
     let palm = Rect::from_center_size(at + vec2(0.0, 4.0), vec2(14.0, 12.0));
     painter.rect_filled(palm.expand(1.5), 5.0, edge);
-    for x in [-5.0, -1.7, 1.7, 5.0] {
+    for x in [-5.0_f32, -1.7, 1.7, 5.0] {
         let top = if x.abs() < 3.0 { -9.0 } else { -6.0 };
         painter.line_segment([at + vec2(x, top), at + vec2(x, 2.0)], Stroke::new(5.0, edge));
     }
     painter.rect_filled(palm, 4.5, fill);
-    for x in [-5.0, -1.7, 1.7, 5.0] {
+    for x in [-5.0_f32, -1.7, 1.7, 5.0] {
         let top = if x.abs() < 3.0 { -9.0 } else { -6.0 };
         painter.line_segment([at + vec2(x, top), at + vec2(x, 2.0)], Stroke::new(2.6, fill));
     }
 }
 
 /// A drop, for filling.
-fn drop(painter: &egui::Painter, at: Pos2, fill: Color32, edge: Color32) {
+fn fill_drop(painter: &egui::Painter, at: Pos2, fill: Color32, edge: Color32) {
     let tip = at + vec2(0.0, -12.0);
     let centre = at + vec2(0.0, 3.0);
     for (grow, colour) in [(1.6, edge), (0.0, fill)] {
