@@ -376,11 +376,13 @@ fn names(command: &str, label: Option<&str>) -> Vec<String> {
         if let [verb, thing @ ..] = last.as_slice()
             && matches!(verb.as_str(), "insert" | "add" | "new" | "set" | "toggle" | "create")
         {
-            let thing = if thing.is_empty() { parts.iter().rev().nth(1).map(|p| p.join(" ")).unwrap_or_default() } else { thing.join(" ") };
-            out.push(thing);
+            // A bare verb (`slide.new`) has no thing of its own: the group's word alone names a menu, not this button
+            out.push(thing.join(" "));
         }
     }
-    out.retain(|n| !n.is_empty());
+    // A group's own word (`slide`, `arrange`, `view`) is the menu bar's, never the command's button
+    let groups: Vec<String> = parts.iter().rev().skip(1).map(|p| p.join(" ")).collect();
+    out.retain(|n| !n.is_empty() && !groups.contains(n));
     let plurals: Vec<String> = out.iter().map(|n| format!("{n}s")).collect();
     out.extend(plurals);
     out
