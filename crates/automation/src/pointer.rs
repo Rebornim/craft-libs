@@ -18,16 +18,16 @@ use serde_json::Value;
 use crate::control::ControlRequest;
 
 /// The most one request is acted out for, in seconds.
-pub const BUDGET: f64 = 1.5;
+pub const BUDGET: f64 = 0.8;
 /// The most a whole queue of requests is acted out for, in seconds: each gets a share of it.
-pub const QUEUE_BUDGET: f64 = 10.0;
+pub const QUEUE_BUDGET: f64 = 6.0;
 /// A request with less time than this left before its deadline runs at once.
 const DEADLINE_MARGIN: std::time::Duration = std::time::Duration::from_secs(20);
 
-const GLIDE: f64 = 0.45;
-const LAND: f64 = 0.03;
-const CLICK: f64 = 0.25;
-const TRACE: f64 = 0.7;
+const GLIDE: f64 = 0.22;
+const LAND: f64 = 0.02;
+const CLICK: f64 = 0.12;
+const TRACE: f64 = 0.4;
 const RIPPLE: f64 = 0.6;
 const GLOW: f64 = 1.5;
 const FAILED: f64 = 2.0;
