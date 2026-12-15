@@ -436,7 +436,14 @@ impl Act {
 
     fn name(&self) -> String {
         self.work.label.clone().unwrap_or_else(|| {
-            let mut text = words(self.command.rsplit('.').next().unwrap_or(&self.command)).join(" ");
+            // `transition.set` reads `Set transition`: a bare verb takes the thing it works on
+            let parts: Vec<&str> = self.command.split('.').collect();
+            let last = words(parts.last().unwrap_or(&""));
+            let bare = matches!(last.as_slice(), [verb] if ["set", "add", "remove", "apply", "toggle", "new", "delete", "insert", "options", "timing"].contains(&verb.as_str()));
+            let mut text = match (bare, parts.len()) {
+                (true, 2..) => format!("{} {}", last.join(" "), words(parts[parts.len() - 2]).join(" ")),
+                _ => last.join(" "),
+            };
             if let Some(first) = text.get_mut(0..1) {
                 first.make_ascii_uppercase();
             }
@@ -649,7 +656,9 @@ impl Plugin {
         };
         let under = if self.failed.is_some() { vec2(6.0, 27.0) } else { vec2(14.0, 18.0) };
         let below = tag(&painter, pos + under, &name, colour, ink(colour), alpha);
-        if let Some(act) = act {
+        // The action's name stays a moment after it ran, while what it changed glows
+        let named = act.or(self.ran.as_ref().filter(|(_, at)| now - at < GLOW).map(|(ran, _)| ran));
+        if let Some(act) = named {
             tag(&painter, below, &act.label(), Color32::from_rgb(0x1c, 0x1d, 0x21), Color32::WHITE, alpha);
         }
     }
