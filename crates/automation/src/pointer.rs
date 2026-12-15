@@ -76,6 +76,8 @@ pub struct Work {
     pub stops: Vec<Stop>,
     /// What the command changed, which lights up once it ran.
     pub changed: Vec<Rect>,
+    /// The true outlines of what changed, such as the corners of a rotated shape: these light up instead of `changed`.
+    pub outlines: Vec<Vec<Pos2>>,
     /// The canvas, whose corner the pointer rests in.
     pub canvas: Option<Rect>,
     /// Where the pointer rests once the command ran, instead of where it stopped.
@@ -660,8 +662,17 @@ impl Plugin {
         if let (Some(at), Some((ran, _))) = (self.glow, &self.ran) {
             let f = ((now - at) / GLOW).clamp(0.0, 1.0) as f32;
             let fade = (f * 12.0).min(1.0) * (1.0 - f).powf(0.8);
-            for rect in &ran.work.changed {
-                painter.rect_filled(rect.expand(3.0), 4.0, accent.gamma_multiply(0.38 * fade));
+            let glow = accent.gamma_multiply(0.38 * fade);
+            if ran.work.outlines.is_empty() {
+                for rect in &ran.work.changed {
+                    painter.rect_filled(rect.expand(3.0), 4.0, glow);
+                }
+            }
+            for outline in ran.work.outlines.iter().filter(|outline| outline.len() > 2) {
+                // Grown 3 px from its middle, like the boxes
+                let mid = outline.iter().fold(Vec2::ZERO, |sum, p| sum + p.to_vec2()) / outline.len() as f32;
+                let grown: Vec<Pos2> = outline.iter().map(|p| *p + (*p - mid.to_pos2()).normalized() * 3.0).collect();
+                painter.add(egui::Shape::convex_polygon(grown, glow, Stroke::NONE));
             }
         }
         // A button it clicks lights up and stays lit a moment
