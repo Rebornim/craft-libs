@@ -63,6 +63,11 @@ impl WindowHost {
         WindowHost { ctx: ctx.clone() }
     }
 
+    /// The context whose windows this drives.
+    pub fn context(&self) -> &Context {
+        &self.ctx
+    }
+
     /// The viewport the running pass is for.
     pub fn current(&self) -> ViewportId {
         pass::current_viewport(&self.ctx)

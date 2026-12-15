@@ -1,0 +1,614 @@
+//! The agent pointer: a second, clearly marked pointer that acts out an agent's command before it runs.
+//!
+//! Requests from the agent link ([`crate::agents::AgentLink`]) carry the window's context; a script's or a test's
+//! (`--control`) do not and run as they always did. [`crate::ControlChannel::next_request`] holds a command while the
+//! pointer moves to its button and its places, then hands it to the app once. The pointer draws itself after the
+//! app's UI, so an app that does nothing still gets one: the button is found by the command's name in the window's
+//! access tree.
+//!
+//! An app says where its work is with one call per frame, before it takes its requests: [`aim`].
+
+use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::{Arc, Mutex, PoisonError};
+
+use craft_ui::runtime::windows::WindowHost;
+use egui::{Align2, Color32, Context, FontId, Id, LayerId, Order, Pos2, Rect, Stroke, Vec2, ViewportId, pos2, vec2};
+use serde_json::Value;
+
+use crate::control::ControlRequest;
+
+/// The most one request is acted out for, in seconds.
+pub const BUDGET: f64 = 1.5;
+/// The most a whole queue of requests is acted out for, in seconds: each gets a share of it.
+pub const QUEUE_BUDGET: f64 = 10.0;
+/// A request with less time than this left before its deadline runs at once.
+const DEADLINE_MARGIN: std::time::Duration = std::time::Duration::from_secs(20);
+
+const GLIDE: f64 = 0.45;
+const LAND: f64 = 0.03;
+const CLICK: f64 = 0.25;
+const TRACE: f64 = 0.7;
+const RIPPLE: f64 = 0.6;
+const GLOW: f64 = 1.5;
+const FAILED: f64 = 2.0;
+const REST: f64 = 2.0;
+const FAILURE: Color32 = Color32::from_rgb(0xb3, 0x16, 0x1f);
+
+/// One thing the pointer does for a command.
+#[derive(Clone, Debug, PartialEq)]
+pub enum Stop {
+    /// Click the control with this name, wherever the window drew it.
+    Control(String),
+    /// Click this place.
+    Click(Pos2),
+    /// Press at the first place, follow the others and let go.
+    Trace(Vec<Pos2>),
+    /// Drag a box from the first place to the second.
+    Box(Pos2, Pos2),
+}
+
+/// Where a command works on screen now. [`aim`] asks again every frame, so a place on a model or in a scrolled page
+/// moves with the view.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Work {
+    /// The command's name in the app's own words.
+    pub label: Option<String>,
+    /// What the pointer does, in order. Empty: the button named by the command, when there is one.
+    pub stops: Vec<Stop>,
+    /// What the command changed, which lights up once it ran.
+    pub changed: Vec<Rect>,
+    /// The canvas, whose corner the pointer rests in.
+    pub canvas: Option<Rect>,
+    /// Where the pointer rests once the command ran, instead of where it stopped.
+    pub rests_at: Option<Pos2>,
+    /// The place is behind the model: the pointer goes faint.
+    pub behind: bool,
+    /// The app's accent colour.
+    pub accent: Option<Color32>,
+}
+
+/// The requests of one server the app has not taken yet.
+#[derive(Clone, Debug, Default)]
+pub(crate) struct Waiting(Arc<AtomicUsize>);
+
+impl Waiting {
+    pub(crate) fn add(&self) {
+        self.0.fetch_add(1, Ordering::AcqRel);
+    }
+
+    pub(crate) fn done(&self) {
+        let _ = self.0.fetch_update(Ordering::AcqRel, Ordering::Acquire, |n| n.checked_sub(1));
+    }
+
+    fn now(&self) -> usize {
+        self.0.load(Ordering::Acquire)
+    }
+}
+
+/// What a request from the agent link carries: the window it is acted out in.
+#[derive(Clone)]
+pub(crate) struct Link {
+    ctx: Context,
+    pub(crate) waiting: Waiting,
+}
+
+impl Link {
+    pub(crate) fn new(host: &WindowHost) -> Self {
+        let ctx = host.context().clone();
+        ctx.add_plugin(Plugin::default());
+        Self { ctx, waiting: Waiting::default() }
+    }
+}
+
+/// One step of the show.
+#[derive(Clone, Debug)]
+enum Leg {
+    Glide(usize),
+    Click(usize),
+    Trace(usize),
+    Pause,
+}
+
+impl Leg {
+    fn seconds(&self) -> f64 {
+        match self {
+            Self::Glide(_) => GLIDE + LAND,
+            Self::Click(_) | Self::Pause => CLICK,
+            Self::Trace(_) => TRACE,
+        }
+    }
+}
+
+/// A command the pointer acts out or has just acted out.
+#[derive(Clone)]
+struct Act {
+    id: usize,
+    command: String,
+    params: Value,
+    work: Work,
+    /// The places of `work.stops`, and the button a stop is.
+    places: Vec<(Vec<Pos2>, Option<Rect>)>,
+    legs: Vec<Leg>,
+    leg: usize,
+    leg_began: f64,
+    speed: f64,
+    from: Pos2,
+    planned: bool,
+}
+
+/// The pointer's state, kept and drawn by the window's context.
+#[derive(Default)]
+struct Plugin {
+    off: bool,
+    pos: Option<Pos2>,
+    act: Option<Act>,
+    /// The last command that ran, and when.
+    ran: Option<(Act, f64)>,
+    /// The answers that arrived since the last frame: which request, and its error.
+    answers: Arc<Mutex<Vec<(usize, Option<String>)>>>,
+    glow: Option<f64>,
+    failed: Option<(String, f64)>,
+    ripples: Vec<(Pos2, f64)>,
+    accent: Option<Color32>,
+    /// What the pointer did, for the check every app runs.
+    log: Vec<Played>,
+}
+
+/// One command the pointer acted out, for tests.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Played {
+    /// The command.
+    pub command: String,
+    /// The name shown beside the pointer.
+    pub label: String,
+    /// The buttons it clicked.
+    pub buttons: Vec<Rect>,
+    /// The places it went on the canvas.
+    pub places: usize,
+    /// How long it took, in seconds.
+    pub seconds: f64,
+}
+
+/// Turns the pointer on or off for a window.
+pub fn set_shown(ctx: &Context, shown: bool) {
+    ctx.add_plugin(Plugin::default());
+    ctx.with_plugin(|p: &mut Plugin| p.off = !shown);
+}
+
+/// What the pointer acted out so far, for tests.
+pub fn played(ctx: &Context) -> Vec<Played> {
+    ctx.with_plugin(|p: &mut Plugin| p.log.clone()).unwrap_or_default()
+}
+
+/// Says where the command being acted out, or the one that ran last, works on screen: `work` gets its id, its
+/// parameters and whether it already ran. Call it every frame before taking requests; it asks nothing while no agent works.
+pub fn aim(ctx: &Context, work: impl FnOnce(&str, &Value, bool) -> Option<Work>) {
+    let current = ctx.with_plugin(|p: &mut Plugin| {
+        let ran = p.act.is_none();
+        p.act.as_ref().or(p.ran.as_ref().map(|(act, _)| act)).map(|a| (a.command.clone(), a.params.clone(), ran))
+    });
+    let Some((command, params, ran)) = current.flatten() else { return };
+    let Some(found) = work(&command, &params, ran) else { return };
+    ctx.with_plugin(|p: &mut Plugin| {
+        p.accent = found.accent.or(p.accent);
+        if let Some(act) = p.act.as_mut().or(p.ran.as_mut().map(|(act, _)| act)) {
+            act.work = found;
+        }
+    });
+}
+
+/// The command of a request that changes something, with its parameters. Reading, screenshots and the agent's own
+/// clicks and keys are not acted out.
+fn command(method: &str, params: &Value) -> Option<(String, Value)> {
+    if !matches!(method, "engine.execute" | "command" | "command.run" | "ui.menu.invoke" | "tools.call") {
+        return None;
+    }
+    let id = ["command", "id", "name"].iter().find_map(|key| params.get(*key).and_then(Value::as_str))?;
+    let last = id.rsplit('.').next().unwrap_or(id).to_ascii_lowercase();
+    if ["inspect", "list", "get", "find", "describe", "info", "read", "query", "measure"].iter().any(|word| last.starts_with(word)) {
+        return None;
+    }
+    let inner = params.get("params").or_else(|| params.get("arguments")).cloned().unwrap_or(Value::Null);
+    Some((id.to_owned(), inner))
+}
+
+/// Whether `request` may run now. A command is held until the pointer has acted it out.
+pub(crate) fn ready(request: &ControlRequest) -> bool {
+    let Some(link) = &request.link else { return true };
+    let Some((command, params)) = command(&request.method, &request.params) else { return true };
+    let ctx = &link.ctx;
+    let hurry = request.deadline.is_some_and(|at| at.saturating_duration_since(craft_ui::runtime::motion::now()) < DEADLINE_MARGIN);
+    let host = WindowHost::of(ctx);
+    if hurry || !host.visible() {
+        ctx.with_plugin(|p: &mut Plugin| p.act = None);
+        return true;
+    }
+    let id = request.dispatch.id();
+    let now = ctx.input(|i| i.time);
+    let centre = ctx.content_rect().center();
+    let share = BUDGET.min(QUEUE_BUDGET / link.waiting.now().max(1) as f64);
+    let ready = ctx.with_plugin(|p: &mut Plugin| {
+        if p.off {
+            return true;
+        }
+        if p.act.as_ref().is_none_or(|act| act.id != id) {
+            p.act = Some(Act {
+                id,
+                command,
+                params,
+                work: Work::default(),
+                places: Vec::new(),
+                legs: Vec::new(),
+                leg: 0,
+                leg_began: now,
+                speed: 1.0,
+                from: p.pos.unwrap_or(centre),
+                planned: false,
+            });
+            // The app says where the work is at its next frame.
+            return false;
+        }
+        p.step(&host, now, share)
+    });
+    ctx.request_repaint();
+    ready.unwrap_or(true)
+}
+
+/// The app answered `request`.
+pub(crate) fn answered(link: &Link, id: usize, reply: &Value) {
+    let failed = (reply.get("ok").and_then(Value::as_bool) == Some(false))
+        .then(|| reply.get("error").and_then(Value::as_str).unwrap_or("Didn't work").to_owned());
+    if let Some(answers) = link.ctx.with_plugin(|p: &mut Plugin| p.answers.clone()) {
+        answers.lock().unwrap_or_else(PoisonError::into_inner).push((id, failed));
+        link.ctx.request_repaint();
+    }
+}
+
+/// `toolShape.insertText` as its words.
+fn words(id: &str) -> Vec<String> {
+    let mut out: Vec<String> = vec![String::new()];
+    for c in id.chars() {
+        if c.is_ascii_uppercase() || !c.is_alphanumeric() {
+            out.push(String::new());
+        }
+        if c.is_alphanumeric()
+            && let Some(word) = out.last_mut()
+        {
+            word.extend(c.to_lowercase());
+        }
+    }
+    out.retain(|w| !w.is_empty());
+    out
+}
+
+/// A control's name without its shortcut, dots and case: `Paint (1)` is `paint`.
+fn plain(name: &str) -> String {
+    let name = name.split(" (").next().unwrap_or(name);
+    name.trim().trim_end_matches(['…', '.', ':']).to_lowercase()
+}
+
+/// The names a command's button may have, best first: for `shape.insertRect`, `insert rect`, `rect`, `shape` ….
+fn names(command: &str, label: Option<&str>) -> Vec<String> {
+    let mut out: Vec<String> = label.map(plain).into_iter().collect();
+    let parts: Vec<Vec<String>> = command.split('.').map(words).collect();
+    if let Some(last) = parts.last() {
+        out.push(last.join(" "));
+        if let [.., owner, _] = parts.as_slice() {
+            out.push(format!("{} {}", last.join(" "), owner.join(" ")));
+            out.push(format!("{} {}", owner.join(" "), last.join(" ")));
+        }
+        // A command that adds or sets a thing is usually started by the button named for that thing.
+        if let [verb, thing @ ..] = last.as_slice()
+            && matches!(verb.as_str(), "insert" | "add" | "new" | "set" | "toggle" | "create")
+        {
+            let thing = if thing.is_empty() { parts.iter().rev().nth(1).map(|p| p.join(" ")).unwrap_or_default() } else { thing.join(" ") };
+            out.push(thing);
+        }
+    }
+    out.retain(|n| !n.is_empty());
+    let plurals: Vec<String> = out.iter().map(|n| format!("{n}s")).collect();
+    out.extend(plurals);
+    out
+}
+
+/// Where the window drew the clickable control with one of `wanted` as its name, the first name first.
+fn control(host: &WindowHost, wanted: &[String]) -> Option<Rect> {
+    let tree = host.access_tree_view(ViewportId::ROOT)?;
+    let screen = host.context().content_rect();
+    let controls: Vec<(String, Rect)> = tree
+        .keys()
+        .into_iter()
+        .filter(|key| tree.declares_key(*key, craft_ui::runtime::egui::access::Declared::Click))
+        .filter_map(|key| Some((plain(tree.name_of(key)?), tree.bounds_of(key)?)))
+        .filter(|(_, rect)| rect.is_finite() && rect.is_positive() && screen.contains(rect.center()))
+        .collect();
+    wanted.iter().find_map(|name| controls.iter().find(|(found, _)| found == name).map(|(_, rect)| *rect))
+}
+
+fn ease(t: f64) -> f32 {
+    let t = t.clamp(0.0, 1.0);
+    (1.0 - (1.0 - t).powi(3)) as f32
+}
+
+/// The point `t` (0 to 1) along `path`.
+fn along(path: &[Pos2], t: f32) -> Option<Pos2> {
+    let total: f32 = path.windows(2).map(|w| w[0].distance(w[1])).sum();
+    let mut left = total * t.clamp(0.0, 1.0);
+    for pair in path.windows(2) {
+        let length = pair[0].distance(pair[1]);
+        if left <= length {
+            return Some(pair[0].lerp(pair[1], if length > 0.0 { left / length } else { 1.0 }));
+        }
+        left -= length;
+    }
+    path.last().copied()
+}
+
+impl Act {
+    fn label(&self) -> String {
+        self.work.label.clone().unwrap_or_else(|| {
+            let mut text = words(self.command.rsplit('.').next().unwrap_or(&self.command)).join(" ");
+            if let Some(first) = text.get_mut(0..1) {
+                first.make_ascii_uppercase();
+            }
+            text
+        })
+    }
+
+    /// Finds the places again: the view may have moved since the last frame.
+    fn place(&mut self, host: &WindowHost) {
+        let finds_itself = self.work.stops.is_empty();
+        let own = [Stop::Control(String::new())];
+        let stops: &[Stop] = if finds_itself { &own } else { &self.work.stops };
+        let screen = host.context().content_rect();
+        self.places = stops
+            .iter()
+            .filter_map(|stop| match stop {
+                Stop::Control(name) => {
+                    let wanted = if name.is_empty() { names(&self.command, self.work.label.as_deref()) } else { vec![plain(name)] };
+                    control(host, &wanted).map(|rect| (vec![rect.center()], Some(rect)))
+                }
+                Stop::Click(at) => Some((vec![*at], None)),
+                Stop::Trace(path) => Some((path.clone(), None)),
+                Stop::Box(from, to) => Some((vec![*from, *to], None)),
+            })
+            .filter(|(path, _)| !path.is_empty() && path.iter().all(|p| p.is_finite() && screen.contains(*p)))
+            .collect();
+    }
+
+    fn plan(&mut self, now: f64, share: f64) {
+        for (i, (path, _)) in self.places.iter().enumerate() {
+            self.legs.push(Leg::Glide(i));
+            self.legs.push(if path.len() > 1 { Leg::Trace(i) } else { Leg::Click(i) });
+        }
+        if self.legs.is_empty() {
+            self.legs.push(Leg::Pause);
+        }
+        let total: f64 = self.legs.iter().map(Leg::seconds).sum();
+        self.speed = (share / total).min(1.0);
+        self.leg_began = now;
+        self.planned = true;
+    }
+
+    /// The place the running leg is about.
+    fn place_now(&self) -> Option<(&Leg, &(Vec<Pos2>, Option<Rect>))> {
+        let leg = self.legs.get(self.leg)?;
+        let (Leg::Glide(i) | Leg::Click(i) | Leg::Trace(i)) = leg else { return None };
+        Some((leg, self.places.get(*i)?))
+    }
+}
+
+impl Plugin {
+    /// Moves the show on to `now`; true once the command may run.
+    fn step(&mut self, host: &WindowHost, now: f64, share: f64) -> bool {
+        let Some(act) = self.act.as_mut() else { return true };
+        act.place(host);
+        if !act.planned {
+            act.plan(now, share);
+            self.log.push(Played {
+                command: act.command.clone(),
+                label: act.label(),
+                buttons: act.places.iter().filter_map(|(_, rect)| *rect).collect(),
+                places: act.places.iter().filter(|(_, rect)| rect.is_none()).count(),
+                seconds: act.legs.iter().map(Leg::seconds).sum::<f64>() * act.speed,
+            });
+        }
+        loop {
+            let Some(leg) = act.legs.get(act.leg).cloned() else { break };
+            let length = leg.seconds() * act.speed;
+            let t = ((now - act.leg_began) / length.max(1e-6)).min(1.0);
+            match &leg {
+                Leg::Glide(i) => {
+                    if let Some(to) = act.places.get(*i).and_then(|(path, _)| path.first()) {
+                        self.pos = Some(act.from.lerp(*to, ease(t * (GLIDE + LAND) / GLIDE)));
+                    }
+                }
+                Leg::Trace(i) => {
+                    if let Some((path, _)) = act.places.get(*i) {
+                        self.pos = along(path, t as f32).or(self.pos);
+                    }
+                }
+                Leg::Click(i) => self.pos = act.places.get(*i).and_then(|(path, _)| path.first().copied()).or(self.pos),
+                Leg::Pause => self.pos = Some(act.from),
+            }
+            if t < 1.0 {
+                return false;
+            }
+            act.leg_began += length;
+            act.leg += 1;
+            act.from = self.pos.unwrap_or(act.from);
+            if matches!(act.legs.get(act.leg), Some(Leg::Click(_) | Leg::Trace(_))) {
+                self.ripples.push((act.from, act.leg_began));
+            }
+        }
+        self.glow = None;
+        self.failed = None;
+        self.ran = self.act.take().map(|act| (act, now));
+        true
+    }
+
+    /// Takes in the answers that arrived, and lets go of what is over.
+    fn settle(&mut self, now: f64) {
+        let answers = std::mem::take(&mut *self.answers.lock().unwrap_or_else(PoisonError::into_inner));
+        for (id, error) in answers {
+            if self.ran.as_ref().is_some_and(|(act, _)| act.id == id) {
+                match error {
+                    Some(error) => self.failed = Some((error, now)),
+                    None => self.glow = Some(now),
+                }
+            }
+        }
+        self.ripples.retain(|(_, at)| now - at < RIPPLE);
+        if self.failed.as_ref().is_some_and(|(_, at)| now - at > FAILED) {
+            self.failed = None;
+        }
+        if self.glow.is_some_and(|at| now - at > GLOW) {
+            self.glow = None;
+        }
+    }
+
+    fn paint(&self, ctx: &Context, now: f64, pos: Pos2) {
+        let painter = ctx.layer_painter(LayerId::new(Order::Debug, Id::unique("craft_agent_pointer")));
+        let accent = self.accent.unwrap_or_else(|| ctx.global_style().visuals.selection.bg_fill.to_opaque());
+        let act = self.act.as_ref();
+        let resting = act.is_none() && self.failed.is_none() && self.ran.as_ref().is_some_and(|(_, at)| now - at > REST);
+        let mouse = ctx.pointer_hover_pos().is_some_and(|at| at.distance(pos) < 80.0);
+        let behind = act.or(self.ran.as_ref().map(|(act, _)| act)).is_some_and(|act| act.work.behind);
+        let alpha = if mouse || behind { 0.35 } else { 1.0 };
+        let colour = if self.failed.is_some() { FAILURE } else { accent };
+
+        if let (Some(at), Some((ran, _))) = (self.glow, &self.ran) {
+            let fade = (1.0 - (now - at) / GLOW) as f32;
+            for rect in &ran.work.changed {
+                painter.rect_filled(rect.expand(3.0), 4.0, accent.gamma_multiply(0.38 * fade));
+            }
+        }
+        let place = act.and_then(Act::place_now);
+        if let Some((Leg::Click(_), (_, Some(button)))) = place {
+            painter.rect_filled(*button, 5.0, accent.gamma_multiply(0.45));
+        }
+        if let (Some((Leg::Trace(_), (path, _))), Some(Act { work, .. })) = (place, act)
+            && let [from, _] = path.as_slice()
+            && work.stops.iter().any(|s| matches!(s, Stop::Box(..)))
+        {
+            let outline = Rect::from_two_pos(*from, pos);
+            painter.rect_stroke(outline, 0.0, Stroke::new(1.5, accent), egui::StrokeKind::Middle);
+        }
+        for (at, began) in &self.ripples {
+            let k = ((now - began) / RIPPLE).clamp(0.0, 1.0) as f32;
+            painter.circle_stroke(*at, 6.0 + 22.0 * k, Stroke::new(3.0 * (1.0 - k) + 0.5, colour.gamma_multiply((1.0 - k) * alpha)));
+        }
+
+        let shake = self.failed.as_ref().map_or(0.0, |(_, at)| {
+            let t = (now - at) as f32;
+            if t < 0.4 { (t * 50.0).sin() * 2.0 * (1.0 - t / 0.4) } else { 0.0 }
+        });
+        let pos = pos + vec2(shake, 0.0);
+        let pressed = matches!(place, Some((Leg::Click(_) | Leg::Trace(_), _)));
+        let scale = if pressed { 0.85 } else if resting { 0.8 } else { 1.0 };
+        if matches!(place, Some((Leg::Trace(_), _))) {
+            cross(&painter, pos, colour.gamma_multiply(alpha), Color32::WHITE.gamma_multiply(alpha));
+        } else {
+            arrow(&painter, pos, scale, colour.gamma_multiply(alpha), Color32::WHITE.gamma_multiply(alpha));
+        }
+        let name = self.failed.as_ref().map_or_else(|| "Agent".to_owned(), |(error, _)| format!("⚠ {}", clip(said(error))));
+        let under = if self.failed.is_some() { vec2(6.0, 27.0) } else { vec2(14.0, 18.0) };
+        let below = tag(&painter, pos + under, &name, colour, ink(colour), alpha);
+        if let Some(act) = act {
+            tag(&painter, below, &act.label(), Color32::from_rgb(0x1c, 0x1d, 0x21), Color32::WHITE, alpha);
+        }
+    }
+}
+
+impl egui::Plugin for Plugin {
+    fn debug_name(&self) -> &'static str {
+        "craft agent pointer"
+    }
+
+    fn on_end_pass(&mut self, ui: &mut egui::Ui) {
+        let ctx = ui.ctx().clone();
+        if self.off || ctx.viewport_id() != ViewportId::ROOT {
+            return;
+        }
+        let now = ctx.input(|i| i.time);
+        self.settle(now);
+        if self.act.is_none()
+            && let Some((ran, at)) = &self.ran
+            && ran.work.rests_at.is_none()
+            && let Some(canvas) = ran.work.canvas
+            && now - at > REST
+        {
+            let corner = canvas.right_bottom() - vec2(70.0, 50.0);
+            self.pos = self.pos.map(|pos| pos.lerp(corner, ease(((now - at - REST) / 2.0).min(1.0))));
+        }
+        if self.act.is_none()
+            && let Some(at) = self.ran.as_ref().and_then(|(ran, _)| ran.work.rests_at)
+        {
+            self.pos = Some(at);
+        }
+        let Some(pos) = self.pos else { return };
+        self.paint(&ctx, now, pos);
+        if self.act.is_some() || self.ran.as_ref().is_some_and(|(_, at)| now - at < REST + 2.0) || !self.ripples.is_empty() {
+            ctx.request_repaint();
+        }
+    }
+}
+
+/// An error without the command's id in front: `` `layer.remove`: no layer 9 `` reads `no layer 9`.
+fn said(error: &str) -> &str {
+    error.strip_prefix('`').and_then(|rest| rest.split_once("`: ")).map_or(error, |(_, why)| why)
+}
+
+fn clip(text: &str) -> String {
+    let mut line: String = text.lines().next().unwrap_or("").chars().take(60).collect();
+    if line.len() < text.len() {
+        line.push('…');
+    }
+    line
+}
+
+/// Black or white, whichever reads on `on`.
+fn ink(on: Color32) -> Color32 {
+    let light = |c: u8| {
+        let c = f32::from(c) / 255.0;
+        if c <= 0.04045 { c / 12.92 } else { ((c + 0.055) / 1.055).powf(2.4) }
+    };
+    if 0.2126 * light(on.r()) + 0.7152 * light(on.g()) + 0.0722 * light(on.b()) > 0.3 { Color32::from_rgb(0x15, 0x16, 0x1a) } else { Color32::WHITE }
+}
+
+/// A label at `at`; the place for the next one below it.
+fn tag(painter: &egui::Painter, at: Pos2, text: &str, fill: Color32, ink: Color32, alpha: f32) -> Pos2 {
+    let galley = painter.layout_no_wrap(text.to_owned(), FontId::proportional(12.0), ink);
+    let screen = painter.ctx().content_rect();
+    let size = galley.size() + vec2(12.0, 5.0);
+    let at = pos2(at.x.min(screen.right() - size.x - 4.0), at.y.min(screen.bottom() - size.y - 4.0));
+    let rect = Rect::from_min_size(at, size);
+    painter.rect_filled(rect, 4.0, fill.gamma_multiply(alpha));
+    painter.text(rect.center(), Align2::CENTER_CENTER, text, FontId::proportional(12.0), ink.gamma_multiply(alpha));
+    rect.left_bottom() + vec2(0.0, 3.0)
+}
+
+const ARROW: [(f32, f32); 7] = [(0.0, 0.0), (0.0, 17.0), (4.2, 13.2), (7.2, 20.0), (10.2, 18.7), (7.3, 12.1), (12.8, 12.1)];
+
+fn arrow(painter: &egui::Painter, at: Pos2, scale: f32, fill: Color32, edge: Color32) {
+    let points: Vec<Pos2> = ARROW.iter().map(|(x, y)| at + vec2(*x, *y) * scale * 1.15).collect();
+    let mut mesh = egui::Mesh::default();
+    for point in &points {
+        mesh.colored_vertex(*point, fill);
+    }
+    for [a, b, c] in [[0, 1, 2], [0, 2, 5], [0, 5, 6], [2, 3, 4], [2, 4, 5]] {
+        mesh.add_triangle(a, b, c);
+    }
+    painter.add(egui::Shape::closed_line(points.clone(), Stroke::new(3.0, edge)));
+    painter.add(mesh);
+}
+
+fn cross(painter: &egui::Painter, at: Pos2, fill: Color32, edge: Color32) {
+    for (width, colour, reach) in [(6.0, edge, 11.5), (3.0, fill, 10.0)] {
+        for arm in [vec2(1.0, 0.0), vec2(0.0, 1.0)] {
+            let reach: Vec2 = arm * reach;
+            painter.line_segment([at - reach, at + reach], Stroke::new(width, colour));
+        }
+    }
+}
+

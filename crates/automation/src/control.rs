@@ -64,13 +64,16 @@ pub struct ControlRequest {
     pub deadline: Option<Instant>,
     /// Shared with the transport, so when it stops waiting it knows whether the command ran.
     pub dispatch: Dispatch,
+    /// The agent link it came through: the window's pointer acts it out first.
+    #[cfg(all(feature = "agents", feature = "ui", not(target_arch = "wasm32")))]
+    pub(crate) link: Option<crate::pointer::Link>,
 }
 
 impl ControlRequest {
     /// A request with no deadline and a fresh reply channel (tests, in-process clients).
     pub fn new(method: impl Into<String>, params: Value) -> (Self, Receiver<ControlResponse>) {
         let (tx, rx) = std::sync::mpsc::channel();
-        (Self { method: method.into(), params, reply: tx, deadline: None, dispatch: Dispatch::default() }, rx)
+        (Self { method: method.into(), params, reply: tx, deadline: None, dispatch: Dispatch::default(), #[cfg(all(feature = "agents", feature = "ui", not(target_arch = "wasm32")))] link: None }, rx)
     }
 
     /// `self` with its deadline [`REPLY_DEADLINE`] from now.
@@ -99,6 +102,18 @@ impl Dispatch {
     /// The UI thread claims the request to run it: false once the transport gave up on it.
     pub fn start(&self) -> bool {
         self.settle(DISPATCHED) == DISPATCHED
+    }
+
+    /// Tells one request from another.
+    #[cfg(all(feature = "agents", feature = "ui", not(target_arch = "wasm32")))]
+    pub(crate) fn id(&self) -> usize {
+        std::sync::Arc::as_ptr(&self.0) as usize
+    }
+
+    /// Whether the transport gave up on the request, read without claiming it.
+    #[cfg(all(feature = "agents", feature = "ui", not(target_arch = "wasm32")))]
+    fn abandoned(&self) -> bool {
+        self.0.load(std::sync::atomic::Ordering::Acquire) == ABANDONED
     }
 
     /// The transport stops waiting: [`expired_error`] when the command can no longer run,
@@ -215,6 +230,12 @@ impl ControlChannel {
     /// empty this frame.
     pub fn next_request(&mut self) -> Option<ControlRequest> {
         while let Some(req) = self.held.take().or_else(|| self.rx.try_recv().ok()) {
+            // The agent pointer acts the command out first: it stays unclaimed, so a client that gives up knows it did not run.
+            #[cfg(all(feature = "agents", feature = "ui", not(target_arch = "wasm32")))]
+            if !req.dispatch.abandoned() && !crate::pointer::ready(&req) {
+                self.held = Some(req);
+                return None;
+            }
             if req.deadline.is_some_and(|deadline| motion::now() >= deadline) || !req.dispatch.start() {
                 let _ = req.reply.send(json!({"ok": false, "error": expired_error()}));
                 continue;
