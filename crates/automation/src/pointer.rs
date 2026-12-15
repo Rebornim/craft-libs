@@ -36,6 +36,11 @@ const REST: f64 = 2.0;
 const AFTER: f64 = 0.25;
 /// A command that comes again within this many seconds counts as a run of the same work.
 const AGAIN: f64 = 3.0;
+/// How long a batch's count shows once it landed.
+const LANDED: f64 = 2.0;
+/// The ring a batch makes as the pointer lands in its work: how far it spreads and for how long.
+const RING: f32 = 40.0;
+const RING_TIME: f64 = 0.7;
 const FAILURE: Color32 = Color32::from_rgb(0xb3, 0x16, 0x1f);
 
 /// One thing the pointer does for a command.
@@ -160,6 +165,8 @@ struct Plugin {
     ran: Option<(Act, f64)>,
     /// Where the pointer was when the last command ran: it glides from there to what the command changed.
     left: Option<Pos2>,
+    /// A batch that just landed: how many commands it ran and when, for its count and its ring.
+    landed: Option<(usize, f64)>,
     /// The answers that arrived since the last frame: which request, and its error.
     answers: Arc<Mutex<Vec<(usize, Option<String>)>>>,
     glow: Option<f64>,
@@ -388,10 +395,42 @@ fn along(path: &[Pos2], t: f32) -> Option<Pos2> {
     path.last().copied()
 }
 
+/// The shape the pointer takes for its job.
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum Job {
+    Point,
+    Draw,
+    Type,
+    Move,
+    Fill,
+}
+
 impl Act {
+    /// The job of the command, from its stops and its name.
+    fn job(&self) -> Job {
+        let words = words(&self.command).join(" ");
+        let has = |any: &[&str]| any.iter().any(|word| words.split(' ').any(|w| w == *word));
+        if self.work.stops.iter().any(|stop| matches!(stop, Stop::Trace(_) | Stop::Box(..))) {
+            Job::Draw
+        } else if has(&["fill", "color", "colour", "recolor"]) {
+            Job::Fill
+        } else if has(&["text", "type", "write", "rename", "typing"]) || words.contains("text box") {
+            Job::Type
+        } else if has(&["move", "nudge", "position", "orbit", "pan"]) || self.work.stops.iter().any(|stop| matches!(stop, Stop::Drag(_))) {
+            Job::Move
+        } else {
+            Job::Point
+        }
+    }
+
+    /// How far through its running leg the show is, from 0 to 1.
+    fn leg_share(&self, now: f64) -> f64 {
+        self.legs.get(self.leg).map_or(1.0, |leg| ((now - self.leg_began) / (leg.seconds() * self.speed).max(1e-6)).clamp(0.0, 1.0))
+    }
+
     fn label(&self) -> String {
         let name = self.name();
-        let name = if self.steps > 1 { format!("{name} (+{} more)", self.steps - 1) } else { name };
+        let name = if self.steps > 1 { format!("Adding {}: {name}", self.steps) } else { name };
         if self.count > 1 { format!("{name}  #{}", self.count) } else { name }
     }
 
@@ -520,7 +559,11 @@ impl Plugin {
             if self.ran.as_ref().is_some_and(|(act, _)| act.id == id) {
                 match error {
                     Some(error) => self.failed = Some((error, now)),
-                    None => self.glow = Some(now),
+                    None => {
+                        self.glow = Some(now);
+                        let steps = self.ran.as_ref().map_or(1, |(ran, _)| ran.steps);
+                        self.landed = (steps > 1).then_some((steps, now));
+                    }
                 }
             }
         }
@@ -530,6 +573,9 @@ impl Plugin {
         }
         if self.glow.is_some_and(|at| now - at > GLOW) {
             self.glow = None;
+        }
+        if self.landed.is_some_and(|(_, at)| now - at > LANDED) {
+            self.landed = None;
         }
     }
 
@@ -565,6 +611,17 @@ impl Plugin {
             painter.circle_stroke(*at, 6.0 + 22.0 * k, Stroke::new(3.0 * (1.0 - k) + 0.5, colour.gamma_multiply((1.0 - k) * alpha)));
         }
 
+        // A batch lands with one clean ring where the pointer arrives in its work
+        if let Some((_, at)) = self.landed {
+            let k = ((now - at - AFTER) / RING_TIME) as f32;
+            if (0.0..1.0).contains(&k) {
+                let spread = 1.0 - (1.0 - k).powi(4);
+                let fade = (1.0 - k).powf(1.5);
+                painter.circle_filled(pos, RING * spread, accent.gamma_multiply(0.12 * fade));
+                painter.circle_stroke(pos, RING * spread, Stroke::new(2.6 * (1.0 - k) + 0.3, Color32::WHITE.gamma_multiply(0.9 * fade)));
+            }
+        }
+
         let shake = self.failed.as_ref().map_or(0.0, |(_, at)| {
             let t = (now - at) as f32;
             if t < 0.4 { (t * 50.0).sin() * 2.0 * (1.0 - t / 0.4) } else { 0.0 }
@@ -572,13 +629,24 @@ impl Plugin {
         let pos = pos + vec2(shake, 0.0);
         let pressed = matches!(place, Some((Leg::Click(_) | Leg::Trace(_), _)));
         let scale = if pressed { 0.85 } else if resting { 0.8 } else { 1.0 };
-        let brush = act.is_some_and(|act| act.work.stops.iter().any(|stop| matches!(stop, Stop::Trace(_))));
-        if brush && matches!(place, Some((Leg::Trace(_), _))) {
-            cross(&painter, pos, colour.gamma_multiply(alpha), Color32::WHITE.gamma_multiply(alpha));
-        } else {
-            arrow(&painter, pos, scale, colour.gamma_multiply(alpha), Color32::WHITE.gamma_multiply(alpha));
+        // Away from the buttons the pointer takes the shape of its job: draw, type, move or fill
+        let job = match (act, place) {
+            (Some(act), Some((leg, (_, None)))) if !matches!(leg, Leg::Glide(_)) || act.leg_share(now) > 0.55 => act.job(),
+            _ => Job::Point,
+        };
+        let (fill, edge) = (colour.gamma_multiply(alpha), Color32::WHITE.gamma_multiply(alpha));
+        match job {
+            Job::Point => arrow(&painter, pos, scale, fill, edge),
+            Job::Draw => cross(&painter, pos, fill, edge),
+            Job::Type => text_bar(&painter, pos, fill, edge),
+            Job::Move => hand(&painter, pos, fill, edge),
+            Job::Fill => fill_drop(&painter, pos, fill, edge),
         }
-        let name = self.failed.as_ref().map_or_else(|| "Agent".to_owned(), |(error, _)| format!("! {}", clip(said(error))));
+        let name = match (&self.failed, self.landed) {
+            (Some((error, _)), _) => format!("! {}", clip(said(error))),
+            (None, Some((steps, _))) if act.is_none() => format!("{steps} done"),
+            _ => "Agent".to_owned(),
+        };
         let under = if self.failed.is_some() { vec2(6.0, 27.0) } else { vec2(14.0, 18.0) };
         let below = tag(&painter, pos + under, &name, colour, ink(colour), alpha);
         if let Some(act) = act {
@@ -682,6 +750,46 @@ fn arrow(painter: &egui::Painter, at: Pos2, scale: f32, fill: Color32, edge: Col
     }
     painter.add(egui::Shape::closed_line(points.clone(), Stroke::new(3.0, edge)));
     painter.add(mesh);
+}
+
+/// A text bar, for typing.
+fn text_bar(painter: &egui::Painter, at: Pos2, fill: Color32, edge: Color32) {
+    let lines = [[vec2(-5.0, -11.0), vec2(5.0, -11.0)], [vec2(0.0, -11.0), vec2(0.0, 11.0)], [vec2(-5.0, 11.0), vec2(5.0, 11.0)]];
+    for (width, colour) in [(5.0, edge), (2.2, fill)] {
+        for [a, b] in lines {
+            painter.line_segment([at + a, at + b], Stroke::new(width, colour));
+        }
+    }
+}
+
+/// An open hand, for moving.
+fn hand(painter: &egui::Painter, at: Pos2, fill: Color32, edge: Color32) {
+    let palm = Rect::from_center_size(at + vec2(0.0, 4.0), vec2(14.0, 12.0));
+    painter.rect_filled(palm.expand(1.5), 5.0, edge);
+    for x in [-5.0_f32, -1.7, 1.7, 5.0] {
+        let top = if x.abs() < 3.0 { -9.0 } else { -6.0 };
+        painter.line_segment([at + vec2(x, top), at + vec2(x, 2.0)], Stroke::new(5.0, edge));
+    }
+    painter.rect_filled(palm, 4.5, fill);
+    for x in [-5.0_f32, -1.7, 1.7, 5.0] {
+        let top = if x.abs() < 3.0 { -9.0 } else { -6.0 };
+        painter.line_segment([at + vec2(x, top), at + vec2(x, 2.0)], Stroke::new(2.6, fill));
+    }
+}
+
+/// A drop, for filling.
+fn fill_drop(painter: &egui::Painter, at: Pos2, fill: Color32, edge: Color32) {
+    let tip = at + vec2(0.0, -12.0);
+    let centre = at + vec2(0.0, 3.0);
+    for (grow, colour) in [(1.6, edge), (0.0, fill)] {
+        let radius = 6.5 + grow;
+        painter.add(egui::Shape::convex_polygon(
+            vec![tip + vec2(0.0, -grow), centre + vec2(radius * 0.92, -radius * 0.4), centre + vec2(-radius * 0.92, -radius * 0.4)],
+            colour,
+            Stroke::NONE,
+        ));
+        painter.circle_filled(centre, radius, colour);
+    }
 }
 
 fn cross(painter: &egui::Painter, at: Pos2, fill: Color32, edge: Color32) {
