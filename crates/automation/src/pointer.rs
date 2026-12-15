@@ -135,6 +135,8 @@ struct Act {
     count: usize,
     /// The button was just clicked for the same command: the pointer leaves it out.
     skip_button: bool,
+    /// The command's own button, clicked or left out, which a repeat of the command leaves out.
+    button: Option<Rect>,
     work: Work,
     /// The places of `work.stops`, and the button a stop is.
     places: Vec<(Vec<Pos2>, Option<Rect>)>,
@@ -275,6 +277,7 @@ pub(crate) fn ready(request: &ControlRequest) -> bool {
                 steps,
                 count,
                 skip_button: false,
+                button: None,
                 work: Work::default(),
                 places: Vec::new(),
                 legs: Vec::new(),
@@ -425,6 +428,7 @@ impl Act {
     }
 
     fn plan(&mut self, now: f64, share: f64, last_button: Option<Rect>) {
+        self.button = self.places.first().and_then(|(_, button)| *button);
         // The same command again: its button was just clicked, so the pointer goes straight to the work.
         if self.count > 1
             && let Some(last) = last_button
@@ -461,7 +465,7 @@ impl Plugin {
         let Some(act) = self.act.as_mut() else { return true };
         act.place(host);
         if !act.planned {
-            let last_button = self.ran.as_ref().and_then(|(ran, _)| ran.places.first().and_then(|(_, button)| *button));
+            let last_button = self.ran.as_ref().and_then(|(ran, _)| ran.button);
             act.plan(now, share, last_button);
             self.log.push(Played {
                 command: act.command.clone(),
