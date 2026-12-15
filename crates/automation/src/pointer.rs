@@ -133,6 +133,8 @@ struct Act {
     steps: usize,
     /// Which of a run of the same command this is, from 1.
     count: usize,
+    /// The button was just clicked for the same command: the pointer leaves it out.
+    skip_button: bool,
     work: Work,
     /// The places of `work.stops`, and the button a stop is.
     places: Vec<(Vec<Pos2>, Option<Rect>)>,
@@ -272,6 +274,7 @@ pub(crate) fn ready(request: &ControlRequest) -> bool {
                 params,
                 steps,
                 count,
+                skip_button: false,
                 work: Work::default(),
                 places: Vec::new(),
                 legs: Vec::new(),
@@ -416,6 +419,9 @@ impl Act {
             })
             .filter(|(path, _)| !path.is_empty() && path.iter().all(|p| p.is_finite() && screen.contains(*p)))
             .collect();
+        if self.skip_button && self.places.len() > 1 && self.places.first().is_some_and(|(_, button)| button.is_some()) {
+            self.places.remove(0);
+        }
     }
 
     fn plan(&mut self, now: f64, share: f64, last_button: Option<Rect>) {
@@ -426,6 +432,7 @@ impl Act {
             && self.places.first().is_some_and(|(_, button)| *button == Some(last))
         {
             self.places.remove(0);
+            self.skip_button = true;
         }
         for (i, (path, _)) in self.places.iter().enumerate() {
             self.legs.push(Leg::Glide(i));
