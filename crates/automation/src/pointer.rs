@@ -125,6 +125,8 @@ struct Act {
     id: usize,
     command: String,
     params: Value,
+    /// How many commands the request runs (a batch), shown beside the name.
+    steps: usize,
     work: Work,
     /// The places of `work.stops`, and the button a stop is.
     places: Vec<(Vec<Pos2>, Option<Rect>)>,
@@ -199,7 +201,13 @@ pub fn aim(ctx: &Context, work: impl FnOnce(&str, &Value, bool) -> Option<Work>)
 
 /// The command of a request that changes something, with its parameters. Reading, screenshots and the agent's own
 /// clicks and keys are not acted out.
-fn command(method: &str, params: &Value) -> Option<(String, Value)> {
+fn command(method: &str, params: &Value) -> Option<(String, Value, usize)> {
+    // A batch is acted out as its first step, with the number of steps beside the name.
+    if method == "command.batch" {
+        let steps = params.get("steps").and_then(Value::as_array)?;
+        let (id, inner) = command("command.run", steps.first()?)?.into_parts();
+        return Some((id, inner, steps.len()));
+    }
     if !matches!(method, "engine.execute" | "command" | "command.run" | "ui.menu.invoke" | "tools.call") {
         return None;
     }
@@ -209,13 +217,23 @@ fn command(method: &str, params: &Value) -> Option<(String, Value)> {
         return None;
     }
     let inner = params.get("params").or_else(|| params.get("arguments")).cloned().unwrap_or(Value::Null);
-    Some((id.to_owned(), inner))
+    Some((id.to_owned(), inner, 1))
+}
+
+trait Parts {
+    fn into_parts(self) -> (String, Value);
+}
+
+impl Parts for (String, Value, usize) {
+    fn into_parts(self) -> (String, Value) {
+        (self.0, self.1)
+    }
 }
 
 /// Whether `request` may run now. A command is held until the pointer has acted it out.
 pub(crate) fn ready(request: &ControlRequest) -> bool {
     let Some(link) = &request.link else { return true };
-    let Some((command, params)) = command(&request.method, &request.params) else { return true };
+    let Some((command, params, steps)) = command(&request.method, &request.params) else { return true };
     let ctx = &link.ctx;
     let hurry = request.deadline.is_some_and(|at| at.saturating_duration_since(craft_ui::runtime::motion::now()) < DEADLINE_MARGIN);
     let host = WindowHost::of(ctx);
@@ -236,6 +254,7 @@ pub(crate) fn ready(request: &ControlRequest) -> bool {
                 id,
                 command,
                 params,
+                steps,
                 work: Work::default(),
                 places: Vec::new(),
                 legs: Vec::new(),
@@ -346,6 +365,11 @@ fn along(path: &[Pos2], t: f32) -> Option<Pos2> {
 
 impl Act {
     fn label(&self) -> String {
+        let name = self.name();
+        if self.steps > 1 { format!("{name} (+{} more)", self.steps - 1) } else { name }
+    }
+
+    fn name(&self) -> String {
         self.work.label.clone().unwrap_or_else(|| {
             let mut text = words(self.command.rsplit('.').next().unwrap_or(&self.command)).join(" ");
             if let Some(first) = text.get_mut(0..1) {
