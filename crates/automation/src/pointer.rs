@@ -638,7 +638,7 @@ impl Plugin {
         // The eased values, as the demo has them: each moves smoothly towards its target
         let mouse = ctx.pointer_hover_pos().map(|at| at.distance(pos + vec2(8.0, 14.0)));
         let near = match mouse {
-            Some(distance) if distance < NEAR && self.failed.is_none() => 1.0 - (0.15 + 0.35 * distance / NEAR),
+            Some(distance) if distance < NEAR => 1.0 - (0.15 + 0.35 * distance / NEAR),
             _ => 0.0,
         };
         let hidden = self.act.as_ref().or(self.ran.as_ref().map(|(act, _)| act)).is_some_and(|act| act.work.behind);
@@ -694,7 +694,8 @@ impl Plugin {
             if (0.0..1.0).contains(&k) {
                 let spread = 1.0 - (1.0 - k).powi(4);
                 let fade = (1.0 - k).powf(1.5);
-                painter.circle_filled(pos, RING * spread, accent.gamma_multiply(0.12 * fade));
+                // Clear inside, the accent towards the edge, as in the demo
+                painter.circle_stroke(pos, RING * spread * 0.8, Stroke::new(RING * spread * 0.4, accent.gamma_multiply(0.15 * fade)));
                 painter.circle_stroke(pos, RING * spread, Stroke::new(2.6 * (1.0 - k) + 0.3, Color32::WHITE.gamma_multiply(0.9 * fade)));
             }
         }
@@ -838,7 +839,7 @@ fn arrow(painter: &egui::Painter, at: Pos2, scale: Vec2, fill: Color32, edge: Co
     for [a, b, c] in [[0, 1, 2], [0, 2, 5], [0, 5, 6], [2, 3, 4], [2, 4, 5]] {
         mesh.add_triangle(a, b, c);
     }
-    painter.add(egui::Shape::closed_line(points.clone(), Stroke::new(2.0, edge)));
+    painter.add(egui::Shape::closed_line(points.clone(), Stroke::new(1.5, edge)));
     painter.add(mesh);
 }
 
