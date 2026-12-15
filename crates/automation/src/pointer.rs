@@ -25,13 +25,21 @@ pub const QUEUE_BUDGET: f64 = 6.0;
 const DEADLINE_MARGIN: std::time::Duration = std::time::Duration::from_secs(20);
 
 const GLIDE: f64 = 0.22;
-const LAND: f64 = 0.02;
+const LAND: f64 = 0.03;
 const CLICK: f64 = 0.12;
 const TRACE: f64 = 0.4;
 const RIPPLE: f64 = 0.6;
 const GLOW: f64 = 1.5;
-const FAILED: f64 = 2.0;
+const FAILED: f64 = 2.4;
 const REST: f64 = 2.0;
+/// The glide into the resting place.
+const PARK: f64 = 0.75;
+/// How long a clicked button stays lit.
+const LIT: f64 = 0.35;
+/// How near the person's mouse makes the pointer see-through, and how faint it gets.
+const NEAR: f32 = 80.0;
+/// The squash and stretch as a batch lands.
+const SQUASH: f64 = 0.32;
 /// The glide to what a command changed, after it ran.
 const AFTER: f64 = 0.25;
 /// A command that comes again within this many seconds counts as a run of the same work.
@@ -167,6 +175,22 @@ struct Plugin {
     left: Option<Pos2>,
     /// A batch that just landed: how many commands it ran and when, for its count and its ring.
     landed: Option<(usize, f64)>,
+    /// The time of the last frame drawn, for the eased values below.
+    frame: f64,
+    /// How see-through the person's mouse makes the pointer, from 0 (not at all), eased.
+    near: f32,
+    /// How faint the place behind the model makes it, eased.
+    behind: f32,
+    /// How much smaller it is while it rests, eased.
+    resting: f32,
+    /// How much it squishes as it presses, eased.
+    pressed: f32,
+    /// Where it was when it set off for its resting place, and when.
+    park: Option<(Pos2, f64)>,
+    /// A button it clicked, lit until then.
+    lit: Option<(Rect, f64)>,
+    /// An eased value is still on its way.
+    settling: bool,
     /// The answers that arrived since the last frame: which request, and its error.
     answers: Arc<Mutex<Vec<(usize, Option<String>)>>>,
     glow: Option<f64>,
@@ -376,6 +400,23 @@ fn control(host: &WindowHost, wanted: &[String]) -> Option<Rect> {
     wanted.iter().find_map(|name| controls.iter().find(|(found, _)| found == name).map(|(_, rect)| *rect))
 }
 
+/// A glide: smooth start and stop, slowing into a soft landing.
+fn glide(t: f64) -> f32 {
+    let t = t.clamp(0.0, 1.0);
+    let smooth = t * t * (3.0 - 2.0 * t);
+    (1.0 - (1.0 - smooth).powf(1.9)) as f32
+}
+
+/// Moves `value` towards `target` at `rate` a second, the same however often frames come.
+fn towards(value: f32, target: f32, rate: f32, dt: f32) -> f32 {
+    value + (target - value) * (1.0 - (-dt * rate).exp())
+}
+
+fn smoothstep(t: f64) -> f32 {
+    let t = t.clamp(0.0, 1.0);
+    (t * t * (3.0 - 2.0 * t)) as f32
+}
+
 fn ease(t: f64) -> f32 {
     let t = t.clamp(0.0, 1.0);
     (1.0 - (1.0 - t).powi(3)) as f32
@@ -531,7 +572,7 @@ impl Plugin {
             match &leg {
                 Leg::Glide(i) => {
                     if let Some(to) = act.places.get(*i).and_then(|(path, _)| path.first()) {
-                        self.pos = Some(act.from.lerp(*to, ease(t * (GLIDE + LAND) / GLIDE)));
+                        self.pos = Some(act.from.lerp(*to, glide(t * (GLIDE + LAND) / GLIDE)));
                     }
                 }
                 Leg::Trace(i) => {
@@ -586,32 +627,61 @@ impl Plugin {
         }
     }
 
-    fn paint(&self, ctx: &Context, now: f64, pos: Pos2) {
+    fn paint(&mut self, ctx: &Context, now: f64, pos: Pos2) {
         let painter = ctx.layer_painter(LayerId::new(Order::Debug, Id::unique("craft_agent_pointer")));
         let accent = self.accent.unwrap_or_else(|| ctx.global_style().visuals.selection.bg_fill.to_opaque());
+        let dt = ((now - self.frame).clamp(0.0, 0.1)) as f32;
+        self.frame = now;
+        let place = self.act.as_ref().and_then(Act::place_now).map(|(leg, (path, button))| (leg.clone(), (path.clone(), *button)));
+        let place = place.as_ref().map(|(leg, rest)| (leg, rest));
+
+        // The eased values, as the demo has them: each moves smoothly towards its target
+        let mouse = ctx.pointer_hover_pos().map(|at| at.distance(pos + vec2(8.0, 14.0)));
+        let near = match mouse {
+            Some(distance) if distance < NEAR && self.failed.is_none() => 1.0 - (0.15 + 0.35 * distance / NEAR),
+            _ => 0.0,
+        };
+        let hidden = self.act.as_ref().or(self.ran.as_ref().map(|(act, _)| act)).is_some_and(|act| act.work.behind);
+        let resting = self.park.is_some();
+        let pressing = matches!(place, Some((Leg::Click(_) | Leg::Trace(_), _)));
+        let before = [self.near, self.behind, self.resting, self.pressed];
+        self.near = towards(self.near, near, 14.0, dt);
+        self.behind = towards(self.behind, if hidden { 0.78 } else { 0.0 }, 9.0, dt);
+        self.resting = towards(self.resting, if resting { 0.2 } else { 0.0 }, 6.0, dt);
+        self.pressed = towards(self.pressed, if pressing { 0.15 } else { 0.0 }, if pressing { 38.0 } else { 20.0 }, dt);
+        self.settling = before.iter().zip([self.near, self.behind, self.resting, self.pressed]).any(|(a, b)| (a - b).abs() > 0.0005);
+        let alpha = (1.0 - self.near) * (1.0 - self.behind);
         let act = self.act.as_ref();
-        let resting = act.is_none() && self.failed.is_none() && self.ran.as_ref().is_some_and(|(_, at)| now - at > REST);
-        let mouse = ctx.pointer_hover_pos().is_some_and(|at| at.distance(pos) < 80.0);
-        let behind = act.or(self.ran.as_ref().map(|(act, _)| act)).is_some_and(|act| act.work.behind);
-        let alpha = if mouse || behind { 0.35 } else { 1.0 };
         let colour = if self.failed.is_some() { FAILURE } else { accent };
 
+        // What changed glows: in fast, out slowly
         if let (Some(at), Some((ran, _))) = (self.glow, &self.ran) {
-            let fade = (1.0 - (now - at) / GLOW) as f32;
+            let f = ((now - at) / GLOW).clamp(0.0, 1.0) as f32;
+            let fade = (f * 12.0).min(1.0) * (1.0 - f).powf(0.8);
             for rect in &ran.work.changed {
                 painter.rect_filled(rect.expand(3.0), 4.0, accent.gamma_multiply(0.38 * fade));
             }
         }
-        let place = act.and_then(Act::place_now);
+        // A button it clicks lights up and stays lit a moment
         if let Some((Leg::Click(_), (_, Some(button)))) = place {
-            painter.rect_filled(*button, 5.0, accent.gamma_multiply(0.45));
+            self.lit = Some((*button, now + LIT));
         }
+        if let Some((button, until)) = self.lit {
+            let left = ((until - now) / 0.1).clamp(0.0, 1.0) as f32;
+            if left > 0.0 {
+                painter.rect_filled(button, 5.0, accent.gamma_multiply(0.55 * left));
+            } else {
+                self.lit = None;
+            }
+        }
+        // A box being drawn stretches out behind the pointer
         if let (Some((Leg::Trace(_), (path, _))), Some(Act { work, .. })) = (place, act)
             && let [from, _] = path.as_slice()
             && work.stops.iter().any(|s| matches!(s, Stop::Box(..)))
         {
             let outline = Rect::from_two_pos(*from, pos);
-            painter.rect_stroke(outline, 0.0, Stroke::new(1.5, accent), egui::StrokeKind::Middle);
+            painter.rect_filled(outline, 0.0, accent.gamma_multiply(0.14));
+            painter.rect_stroke(outline, 0.0, Stroke::new(1.6, Color32::WHITE), egui::StrokeKind::Middle);
         }
         for (at, began) in &self.ripples {
             let k = ((now - began) / RIPPLE).clamp(0.0, 1.0) as f32;
@@ -631,11 +701,16 @@ impl Plugin {
 
         let shake = self.failed.as_ref().map_or(0.0, |(_, at)| {
             let t = (now - at) as f32;
-            if t < 0.4 { (t * 50.0).sin() * 2.0 * (1.0 - t / 0.4) } else { 0.0 }
+            if t < 0.45 { (t * 42.0).sin() * 2.0 * (1.0 - t / 0.45) } else { 0.0 }
         });
         let pos = pos + vec2(shake, 0.0);
-        let pressed = matches!(place, Some((Leg::Click(_) | Leg::Trace(_), _)));
-        let scale = if pressed { 0.85 } else if resting { 0.8 } else { 1.0 };
+        // Squash and stretch as a batch lands
+        let squash = self.landed.map_or(0.0, |(_, at)| {
+            let k = (now - at - AFTER) / SQUASH;
+            if (0.0..1.0).contains(&k) { ((k * std::f64::consts::PI * 1.5).cos() * (1.0 - k) * 0.26) as f32 } else { 0.0 }
+        });
+        let size = (1.0 - self.resting) * (1.0 - self.pressed);
+        let scale = vec2(size * (1.0 + squash * 0.8), size * (1.0 - squash));
         // Away from the buttons the pointer takes the shape of its job: draw, type, move or fill
         let job = match (act, place) {
             (Some(act), Some((leg, (_, None)))) if !matches!(leg, Leg::Glide(_)) || act.leg_share(now) > 0.55 => act.job(),
@@ -654,12 +729,12 @@ impl Plugin {
             (None, Some((steps, _))) if act.is_none() => format!("{steps} done"),
             _ => "Agent".to_owned(),
         };
-        let under = if self.failed.is_some() { vec2(6.0, 27.0) } else { vec2(14.0, 18.0) };
+        let under = if self.failed.is_some() { vec2(6.0, 27.0) } else { vec2(15.0, 18.0) };
         let below = tag(&painter, pos + under, &name, colour, ink(colour), alpha);
         // The action's name stays a moment after it ran, while what it changed glows
         let named = act.or(self.ran.as_ref().filter(|(_, at)| now - at < GLOW).map(|(ran, _)| ran));
         if let Some(act) = named {
-            tag(&painter, below, &act.label(), Color32::from_rgb(0x1c, 0x1d, 0x21), Color32::WHITE, alpha);
+            tag(&painter, below, &act.label(), CHIP, Color32::WHITE, alpha);
         }
     }
 }
@@ -684,15 +759,14 @@ impl egui::Plugin for Plugin {
         {
             self.pos = Some(from.lerp(to, ease(((now - at) / AFTER).min(1.0))));
         }
-        if self.act.is_none()
-            && changed.is_none()
-            && let Some((ran, at)) = &self.ran
-            && ran.work.rests_at.is_none()
-            && let Some(canvas) = ran.work.canvas
-            && now - at > REST
-        {
-            let corner = canvas.right_bottom() - vec2(70.0, 50.0);
-            self.pos = self.pos.map(|pos| pos.lerp(corner, ease(((now - at - REST) / 2.0).min(1.0))));
+        // After a quiet spell it parks in the canvas corner, a little smaller, until the next job
+        let quiet = self.act.is_none() && self.failed.is_none() && self.ran.as_ref().is_some_and(|(ran, at)| now - at > REST && ran.work.rests_at.is_none());
+        if quiet && let Some(canvas) = self.ran.as_ref().and_then(|(ran, _)| ran.work.canvas) {
+            let corner = canvas.right_bottom() - vec2(76.0, 48.0);
+            let (from, began) = *self.park.get_or_insert((self.pos.unwrap_or(corner), now));
+            self.pos = Some(from.lerp(corner, smoothstep((now - began) / PARK)));
+        } else {
+            self.park = None;
         }
         if self.act.is_none()
             && let Some(at) = self.ran.as_ref().and_then(|(ran, _)| ran.work.rests_at)
@@ -701,7 +775,7 @@ impl egui::Plugin for Plugin {
         }
         let Some(pos) = self.pos else { return };
         self.paint(&ctx, now, pos);
-        if self.act.is_some() || self.ran.as_ref().is_some_and(|(_, at)| now - at < REST + 2.0) || !self.ripples.is_empty() {
+        if self.act.is_some() || self.ran.as_ref().is_some_and(|(_, at)| now - at < REST + PARK + 1.0) || !self.ripples.is_empty() || self.settling {
             ctx.request_repaint();
         }
     }
@@ -736,20 +810,27 @@ fn ink(on: Color32) -> Color32 {
 
 /// A label at `at`; the place for the next one below it.
 fn tag(painter: &egui::Painter, at: Pos2, text: &str, fill: Color32, ink: Color32, alpha: f32) -> Pos2 {
-    let galley = painter.layout_no_wrap(text.to_owned(), FontId::proportional(12.0), ink);
+    let chip = ink == Color32::WHITE && fill == CHIP;
+    let galley = painter.layout_no_wrap(text.to_owned(), FontId::proportional(13.0), ink);
     let screen = painter.ctx().content_rect();
-    let size = galley.size() + vec2(12.0, 5.0);
+    let size = vec2(galley.size().x + if chip { 16.0 } else { 12.0 }, if chip { 22.0 } else { 19.0 });
     let at = pos2(at.x.min(screen.right() - size.x - 4.0), at.y.min(screen.bottom() - size.y - 4.0));
     let rect = Rect::from_min_size(at, size);
-    painter.rect_filled(rect, 4.0, fill.gamma_multiply(alpha));
-    painter.text(rect.center(), Align2::CENTER_CENTER, text, FontId::proportional(12.0), ink.gamma_multiply(alpha));
-    rect.left_bottom() + vec2(0.0, 3.0)
+    painter.rect_filled(rect, if chip { 5.0 } else { 4.0 }, fill.gamma_multiply(alpha));
+    if chip {
+        painter.rect_stroke(rect, 5.0, Stroke::new(1.0, Color32::from_rgb(0x55, 0x57, 0x5d).gamma_multiply(alpha)), egui::StrokeKind::Inside);
+    }
+    painter.text(rect.center(), Align2::CENTER_CENTER, text, FontId::proportional(13.0), ink.gamma_multiply(alpha));
+    rect.left_bottom() + vec2(0.0, 5.0)
 }
 
-const ARROW: [(f32, f32); 7] = [(0.0, 0.0), (0.0, 17.0), (4.2, 13.2), (7.2, 20.0), (10.2, 18.7), (7.3, 12.1), (12.8, 12.1)];
+/// The dark chip under the name, which names the action.
+const CHIP: Color32 = Color32::from_rgb(0x17, 0x18, 0x1a);
 
-fn arrow(painter: &egui::Painter, at: Pos2, scale: f32, fill: Color32, edge: Color32) {
-    let points: Vec<Pos2> = ARROW.iter().map(|(x, y)| at + vec2(*x, *y) * scale * 1.15).collect();
+const ARROW: [(f32, f32); 7] = [(0.0, 0.0), (0.0, 17.0), (4.5, 13.0), (7.5, 20.0), (10.5, 18.8), (7.5, 12.0), (13.0, 12.0)];
+
+fn arrow(painter: &egui::Painter, at: Pos2, scale: Vec2, fill: Color32, edge: Color32) {
+    let points: Vec<Pos2> = ARROW.iter().map(|(x, y)| at + vec2(*x * scale.x, *y * scale.y)).collect();
     let mut mesh = egui::Mesh::default();
     for point in &points {
         mesh.colored_vertex(*point, fill);
@@ -757,7 +838,7 @@ fn arrow(painter: &egui::Painter, at: Pos2, scale: f32, fill: Color32, edge: Col
     for [a, b, c] in [[0, 1, 2], [0, 2, 5], [0, 5, 6], [2, 3, 4], [2, 4, 5]] {
         mesh.add_triangle(a, b, c);
     }
-    painter.add(egui::Shape::closed_line(points.clone(), Stroke::new(3.0, edge)));
+    painter.add(egui::Shape::closed_line(points.clone(), Stroke::new(2.0, edge)));
     painter.add(mesh);
 }
 
