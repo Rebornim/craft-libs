@@ -365,6 +365,9 @@ fn plain(name: &str) -> String {
 }
 
 /// The names a command's button may have, best first: for `shape.insertRect`, `insert rect`, `rect`, `shape` ….
+/// Verbs that alone name no button of their own.
+const BARE: [&str; 14] = ["new", "set", "add", "insert", "toggle", "create", "delete", "remove", "select", "open", "close", "apply", "edit", "go"];
+
 fn names(command: &str, label: Option<&str>) -> Vec<String> {
     let mut out: Vec<String> = label.map(plain).into_iter().collect();
     let parts: Vec<Vec<String>> = command.split('.').map(words).collect();
@@ -385,6 +388,10 @@ fn names(command: &str, label: Option<&str>) -> Vec<String> {
     // A group's own word (`slide`, `arrange`, `view`) is the menu bar's, never the command's button
     let groups: Vec<String> = parts.iter().rev().skip(1).map(|p| p.join(" ")).collect();
     out.retain(|n| !n.is_empty() && !groups.contains(n));
+    // A single loose word ("material", "remove") names many controls: only the app's own label may be one word
+    // A bare verb ("new", "set", "remove") is every menu's: only a command's own word that names a thing or a style
+    let own = parts.last().map(|last| last.join(" ")).filter(|own| !BARE.contains(&own.as_str())).unwrap_or_default();
+    out.retain(|n| n.contains(' ') || label.is_some_and(|l| plain(l) == *n) || *n == own);
     let plurals: Vec<String> = out.iter().map(|n| format!("{n}s")).collect();
     out.extend(plurals);
     out
@@ -728,6 +735,12 @@ impl Plugin {
         // Away from the buttons the pointer takes the shape of its job: draw, type, move or fill
         let job = match (act, place) {
             (Some(act), Some((leg, (_, None)))) if !matches!(leg, Leg::Glide(_)) || act.leg_share(now) > 0.55 => act.job(),
+            // The job's shape stays while its name does, once it ran on the work itself (not on a button)
+            (None, _) if self.failed.is_none() => self
+                .ran
+                .as_ref()
+                .filter(|(ran, at)| now - at < GLOW && ran.places.last().is_some_and(|(_, button)| button.is_none()))
+                .map_or(Job::Point, |(ran, _)| ran.job()),
             _ => Job::Point,
         };
         let (fill, edge) = (colour.gamma_multiply(alpha), Color32::WHITE.gamma_multiply(alpha));
