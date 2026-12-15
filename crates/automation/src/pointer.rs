@@ -485,7 +485,8 @@ impl Act {
     fn label(&self) -> String {
         let name = self.name();
         let name = if self.steps > 1 { format!("Adding {}: {name}", self.steps) } else { name };
-        if self.count > 1 { format!("{name}  ×{}", self.count) } else { name }
+        // The app's own caption already names what differs between repeats
+        if self.count > 1 && self.work.label.is_none() { format!("{name}  ×{}", self.count) } else { name }
     }
 
     fn name(&self) -> String {
