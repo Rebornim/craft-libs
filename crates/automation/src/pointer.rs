@@ -32,6 +32,10 @@ const RIPPLE: f64 = 0.6;
 const GLOW: f64 = 1.5;
 const FAILED: f64 = 2.0;
 const REST: f64 = 2.0;
+/// The glide to what a command changed, after it ran.
+const AFTER: f64 = 0.25;
+/// A command that comes again within this many seconds counts as a run of the same work.
+const AGAIN: f64 = 3.0;
 const FAILURE: Color32 = Color32::from_rgb(0xb3, 0x16, 0x1f);
 
 /// One thing the pointer does for a command.
@@ -127,6 +131,8 @@ struct Act {
     params: Value,
     /// How many commands the request runs (a batch), shown beside the name.
     steps: usize,
+    /// Which of a run of the same command this is, from 1.
+    count: usize,
     work: Work,
     /// The places of `work.stops`, and the button a stop is.
     places: Vec<(Vec<Pos2>, Option<Rect>)>,
@@ -146,6 +152,8 @@ struct Plugin {
     act: Option<Act>,
     /// The last command that ran, and when.
     ran: Option<(Act, f64)>,
+    /// Where the pointer was when the last command ran: it glides from there to what the command changed.
+    left: Option<Pos2>,
     /// The answers that arrived since the last frame: which request, and its error.
     answers: Arc<Mutex<Vec<(usize, Option<String>)>>>,
     glow: Option<f64>,
@@ -169,6 +177,8 @@ pub struct Played {
     pub places: usize,
     /// How long it took, in seconds.
     pub seconds: f64,
+    /// Which of a run of the same command it was, from 1.
+    pub count: usize,
 }
 
 /// Turns the pointer on or off for a window.
@@ -180,6 +190,11 @@ pub fn set_shown(ctx: &Context, shown: bool) {
 /// What the pointer acted out so far, for tests.
 pub fn played(ctx: &Context) -> Vec<Played> {
     ctx.with_plugin(|p: &mut Plugin| p.log.clone()).unwrap_or_default()
+}
+
+/// Where the pointer is now, and what the command that ran last changed, for tests.
+pub fn now_at(ctx: &Context) -> (Option<Pos2>, Vec<Rect>) {
+    ctx.with_plugin(|p: &mut Plugin| (p.pos, p.ran.as_ref().map(|(ran, _)| ran.work.changed.clone()).unwrap_or_default())).unwrap_or_default()
 }
 
 /// Says where the command being acted out, or the one that ran last, works on screen: `work` gets its id, its
@@ -250,11 +265,13 @@ pub(crate) fn ready(request: &ControlRequest) -> bool {
             return true;
         }
         if p.act.as_ref().is_none_or(|act| act.id != id) {
+            let count = p.ran.as_ref().filter(|(ran, at)| ran.command == command && now - at < AGAIN).map_or(1, |(ran, _)| ran.count + 1);
             p.act = Some(Act {
                 id,
                 command,
                 params,
                 steps,
+                count,
                 work: Work::default(),
                 places: Vec::new(),
                 legs: Vec::new(),
@@ -366,7 +383,8 @@ fn along(path: &[Pos2], t: f32) -> Option<Pos2> {
 impl Act {
     fn label(&self) -> String {
         let name = self.name();
-        if self.steps > 1 { format!("{name} (+{} more)", self.steps - 1) } else { name }
+        let name = if self.steps > 1 { format!("{name} (+{} more)", self.steps - 1) } else { name };
+        if self.count > 1 { format!("{name}  #{}", self.count) } else { name }
     }
 
     fn name(&self) -> String {
@@ -400,7 +418,15 @@ impl Act {
             .collect();
     }
 
-    fn plan(&mut self, now: f64, share: f64) {
+    fn plan(&mut self, now: f64, share: f64, last_button: Option<Rect>) {
+        // The same command again: its button was just clicked, so the pointer goes straight to the work.
+        if self.count > 1
+            && let Some(last) = last_button
+            && self.places.len() > 1
+            && self.places.first().is_some_and(|(_, button)| *button == Some(last))
+        {
+            self.places.remove(0);
+        }
         for (i, (path, _)) in self.places.iter().enumerate() {
             self.legs.push(Leg::Glide(i));
             self.legs.push(if path.len() > 1 { Leg::Trace(i) } else { Leg::Click(i) });
@@ -428,13 +454,15 @@ impl Plugin {
         let Some(act) = self.act.as_mut() else { return true };
         act.place(host);
         if !act.planned {
-            act.plan(now, share);
+            let last_button = self.ran.as_ref().and_then(|(ran, _)| ran.places.first().and_then(|(_, button)| *button));
+            act.plan(now, share, last_button);
             self.log.push(Played {
                 command: act.command.clone(),
                 label: act.label(),
                 buttons: act.places.iter().filter_map(|(_, rect)| *rect).collect(),
                 places: act.places.iter().filter(|(_, rect)| rect.is_none()).count(),
                 seconds: act.legs.iter().map(Leg::seconds).sum::<f64>() * act.speed,
+                count: act.count,
             });
         }
         loop {
@@ -468,6 +496,7 @@ impl Plugin {
         self.glow = None;
         self.failed = None;
         self.ran = self.act.take().map(|act| (act, now));
+        self.left = self.pos;
         true
     }
 
@@ -556,7 +585,16 @@ impl egui::Plugin for Plugin {
         }
         let now = ctx.input(|i| i.time);
         self.settle(now);
+        // Once a command ran, the pointer goes to what it changed and stays there.
+        let changed = self.ran.as_ref().and_then(|(ran, at)| Some((changed_place(&ran.work.changed, &ctx.content_rect())?, *at)));
         if self.act.is_none()
+            && let Some((to, at)) = changed
+            && let Some(from) = self.left
+        {
+            self.pos = Some(from.lerp(to, ease(((now - at) / AFTER).min(1.0))));
+        }
+        if self.act.is_none()
+            && changed.is_none()
             && let Some((ran, at)) = &self.ran
             && ran.work.rests_at.is_none()
             && let Some(canvas) = ran.work.canvas
@@ -576,6 +614,13 @@ impl egui::Plugin for Plugin {
             ctx.request_repaint();
         }
     }
+}
+
+/// Where the pointer goes to show what a command changed: inside the first changed thing that is on screen, near its
+/// top left so the label beside the pointer doesn't cover it.
+fn changed_place(changed: &[Rect], screen: &Rect) -> Option<Pos2> {
+    let rect = changed.iter().find(|rect| rect.is_finite() && rect.is_positive() && screen.contains(rect.center()))?;
+    Some(rect.left_top() + vec2(rect.width().min(36.0) * 0.5, rect.height().min(28.0) * 0.5))
 }
 
 /// An error without the command's id in front: `` `layer.remove`: no layer 9 `` reads `no layer 9`.
