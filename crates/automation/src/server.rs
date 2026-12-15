@@ -68,6 +68,9 @@ pub struct ServeOptions {
     /// Sent `()` each time a connection has ended: its request sender is dropped and its place under
     /// [`MAX_CONNECTIONS`] is free again.
     pub ended: Option<Sender<()>>,
+    /// The agent link's pointer acts the requests out.
+    #[cfg(all(feature = "agents", feature = "ui", not(target_arch = "wasm32")))]
+    pub(crate) link: Option<crate::pointer::Link>,
 }
 
 impl ServeOptions {
@@ -90,7 +93,7 @@ impl Default for ServeOptions {
 
 impl From<ServerLimits> for ServeOptions {
     fn from(limits: ServerLimits) -> Self {
-        Self { limits, clock: real_clock(), ended: None }
+        Self { limits, clock: real_clock(), ended: None, #[cfg(all(feature = "agents", feature = "ui", not(target_arch = "wasm32")))] link: None }
     }
 }
 
@@ -108,7 +111,7 @@ pub fn serve_with(
     host: WindowHost,
     options: impl Into<ServeOptions>,
 ) -> std::io::Result<(Receiver<ControlRequest>, Listening)> {
-    let ServeOptions { limits, clock, ended } = options.into();
+    let ServeOptions { limits, clock, ended, #[cfg(all(feature = "agents", feature = "ui", not(target_arch = "wasm32")))] link } = options.into();
     let (tx, rx) = channel::<ControlRequest>();
     let addr = listener.local_addr()?;
     // Inspection must work for the first request, before any connection has arrived.
@@ -145,8 +148,10 @@ pub fn serve_with(
             let token = Arc::clone(&token);
             let clock = Arc::clone(&clock);
             let ended = ended.clone();
+            #[cfg(all(feature = "agents", feature = "ui", not(target_arch = "wasm32")))]
+            let link = link.clone();
             std::thread::spawn(move || {
-                serve_connection(stream, &token, &tx, &host, limits, clock);
+                serve_connection(stream, &token, &tx, &host, limits, clock, #[cfg(all(feature = "agents", feature = "ui", not(target_arch = "wasm32")))] link);
                 drop(tx);
                 // The last client's held input needs releasing; other live clients keep theirs.
                 if permit.release() {
@@ -236,7 +241,7 @@ pub fn serve(listener: TcpListener, token: String, host: WindowHost) -> std::io:
 
 /// Serve one connection: it must authenticate ([`ServerHandshake`]) within `limits.auth_deadline` of
 /// connecting, read against `clock`, however much it sends meanwhile; after that only the idle timeout applies.
-fn serve_connection(stream: TcpStream, token: &str, tx: &Sender<ControlRequest>, host: &WindowHost, limits: ServerLimits, clock: DeadlineClock) {
+fn serve_connection(stream: TcpStream, token: &str, tx: &Sender<ControlRequest>, host: &WindowHost, limits: ServerLimits, clock: DeadlineClock, #[cfg(all(feature = "agents", feature = "ui", not(target_arch = "wasm32")))] link: Option<crate::pointer::Link>) {
     if configure_stream(&stream).is_err() {
         return;
     }
@@ -289,6 +294,11 @@ fn serve_connection(stream: TcpStream, token: &str, tx: &Sender<ControlRequest>,
                 let (mut req, rrx) = ControlRequest::new(method, params);
                 req.deadline = Some(deadline);
                 let dispatch = req.dispatch.clone();
+                #[cfg(all(feature = "agents", feature = "ui", not(target_arch = "wasm32")))]
+                if let Some(link) = &link {
+                    link.waiting.add();
+                    req.link = Some(link.clone());
+                }
                 if tx.send(req).is_err() {
                     break;
                 }
@@ -296,6 +306,11 @@ fn serve_connection(stream: TcpStream, token: &str, tx: &Sender<ControlRequest>,
                 let mut r = rrx
                     .recv_timeout(deadline.saturating_duration_since(motion::now()))
                     .unwrap_or_else(|_| json!({"ok": false, "error": dispatch.give_up()}));
+                #[cfg(all(feature = "agents", feature = "ui", not(target_arch = "wasm32")))]
+                if let Some(link) = &link {
+                    link.waiting.done();
+                    crate::pointer::answered(link, dispatch.id(), &r);
+                }
                 if let Some(o) = r.as_object_mut() {
                     o.insert("id".into(), id);
                 }

@@ -36,6 +36,8 @@ pub mod dialogs;
 pub mod dock;
 #[cfg(feature = "ui")]
 pub mod files;
+#[cfg(all(feature = "agents", feature = "ui", not(target_arch = "wasm32")))]
+pub mod pointer;
 #[cfg(not(target_arch = "wasm32"))]
 pub mod profiler;
 pub mod protocol;

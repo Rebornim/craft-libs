@@ -341,7 +341,7 @@ impl AgentLink {
             }
         };
         self.checked_token = Some(token.clone());
-        let (requests, server) = server::listen(port, token.clone(), host.clone()).map_err(|e| LinkProblem::Listen { port, error: e.to_string() })?;
+        let (requests, server) = server::listen_with(port, token.clone(), host.clone(), server::ServeOptions { link: Some(crate::pointer::Link::new(host)), ..Default::default() }).map_err(|e| LinkProblem::Listen { port, error: e.to_string() })?;
         let running = Running { server, dir: dir.to_path_buf(), token, port_pref };
         let connection = Connection::new(running.server.addr.port(), token_file, self.app.clone());
         write_connection(dir, &connection).map_err(|e| LinkProblem::Publish(e.to_string()))?;
