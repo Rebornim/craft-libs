@@ -49,6 +49,8 @@ pub enum Stop {
     Trace(Vec<Pos2>),
     /// Drag a box from the first place to the second.
     Box(Pos2, Pos2),
+    /// Press at the first place and drag through the others with the arrow: a slider, or a turn of the view.
+    Drag(Vec<Pos2>),
 }
 
 /// Where a command works on screen now. [`aim`] asks again every frame, so a place on a model or in a scrolled page
@@ -417,7 +419,7 @@ impl Act {
                     control(host, &wanted).map(|rect| (vec![rect.center()], Some(rect)))
                 }
                 Stop::Click(at) => Some((vec![*at], None)),
-                Stop::Trace(path) => Some((path.clone(), None)),
+                Stop::Trace(path) | Stop::Drag(path) => Some((path.clone(), None)),
                 Stop::Box(from, to) => Some((vec![*from, *to], None)),
             })
             .filter(|(path, _)| !path.is_empty() && path.iter().all(|p| p.is_finite() && screen.contains(*p)))
@@ -570,7 +572,8 @@ impl Plugin {
         let pos = pos + vec2(shake, 0.0);
         let pressed = matches!(place, Some((Leg::Click(_) | Leg::Trace(_), _)));
         let scale = if pressed { 0.85 } else if resting { 0.8 } else { 1.0 };
-        if matches!(place, Some((Leg::Trace(_), _))) {
+        let brush = act.is_some_and(|act| act.work.stops.iter().any(|stop| matches!(stop, Stop::Trace(_))));
+        if brush && matches!(place, Some((Leg::Trace(_), _))) {
             cross(&painter, pos, colour.gamma_multiply(alpha), Color32::WHITE.gamma_multiply(alpha));
         } else {
             arrow(&painter, pos, scale, colour.gamma_multiply(alpha), Color32::WHITE.gamma_multiply(alpha));
@@ -627,11 +630,9 @@ impl egui::Plugin for Plugin {
     }
 }
 
-/// Where the pointer goes to show what a command changed: inside the first changed thing that is on screen, near its
-/// top left so the label beside the pointer doesn't cover it.
+/// Where the pointer goes to show what a command changed: the middle of the first changed thing that is on screen
 fn changed_place(changed: &[Rect], screen: &Rect) -> Option<Pos2> {
-    let rect = changed.iter().find(|rect| rect.is_finite() && rect.is_positive() && screen.contains(rect.center()))?;
-    Some(rect.left_top() + vec2(rect.width().min(36.0) * 0.5, rect.height().min(28.0) * 0.5))
+    changed.iter().find(|rect| rect.is_finite() && rect.is_positive() && screen.contains(rect.center())).map(Rect::center)
 }
 
 /// An error without the command's id in front: `` `layer.remove`: no layer 9 `` reads `no layer 9`.
