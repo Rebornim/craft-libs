@@ -1024,11 +1024,13 @@ impl Plugin {
             let strength = CUE_STRENGTH * (1.0 - eased);
             let centre = rect.center().to_vec2();
             let larger = TSTransform::new(centre * (1.0 - grown), grown);
-            // Faded one by one, every layer under the thing would show through it: start at the last solid one that
-            // covers it whole, as one picture of it would
+            // Faded one by one, every layer under the thing would show through it. What lies under it whole is its
+            // backdrop, not the thing: leave that out, but for a picture it sits in (a slide's), drawn as its bottom
             let there: Vec<&ClippedShape> =
                 pixels.iter().filter(|copy| copy.clip_rect.intersects(rect) && copy.shape.visual_bounding_rect().intersects(rect)).collect();
-            let from = there.iter().rposition(|copy| covers(copy, rect)).unwrap_or(0);
+            let under = there.iter().take_while(|copy| backdrop(copy, rect)).count();
+            let picture = |copy: &&ClippedShape| matches!(&copy.shape, Shape::Mesh(mesh) if mesh.texture_id != egui::TextureId::default());
+            let from = there[..under].iter().rposition(picture).unwrap_or(under);
             for copy in &there[from..] {
                 let mut shape = copy.shape.clone();
                 shape.transform(larger);
@@ -1163,21 +1165,9 @@ fn flatten(clip: Rect, shape: &Shape, transform: TSTransform, within: Rect, keep
     }
 }
 
-/// Whether `copy` paints solid over the whole of `rect`: a solid fill, or a picture with nothing see-through on it.
-fn covers(copy: &ClippedShape, rect: Rect) -> bool {
-    if !copy.clip_rect.contains_rect(rect) {
-        return false;
-    }
-    match &copy.shape {
-        Shape::Rect(shape) => shape.rect.contains_rect(rect) && shape.fill.is_opaque() && shape.corner_radius == egui::CornerRadius::ZERO,
-        Shape::Mesh(mesh) => {
-            mesh.texture_id != egui::TextureId::default()
-                && mesh.vertices.len() == 4
-                && mesh.vertices.iter().all(|vertex| vertex.color.is_opaque())
-                && copy.shape.visual_bounding_rect().contains_rect(rect)
-        }
-        _ => false,
-    }
+/// Whether `copy` lies under the whole of `rect`: something the thing sits on, not the thing.
+fn backdrop(copy: &ClippedShape, rect: Rect) -> bool {
+    copy.clip_rect.contains_rect(rect) && copy.shape.visual_bounding_rect().contains_rect(rect)
 }
 
 /// Makes `shape` see-through by `strength` (1 keeps it as it is).
