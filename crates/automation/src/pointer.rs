@@ -257,8 +257,8 @@ struct Plugin {
     ran: Option<(Act, f64)>,
     /// Where the pointer was when the last command ran: it glides from there to what the command changed.
     left: Option<Pos2>,
-    /// A command on many things, or a batch, that just landed: how many commands it ran and when, for its ring.
-    landed: Option<(usize, f64)>,
+    /// A command on many things, or a batch, that just landed: how many commands it ran, when and where, for its ring.
+    landed: Option<(usize, f64, Pos2)>,
     /// A run of the same command, for its ring.
     run: Option<Run>,
     /// The time of the last frame drawn, for the eased values below.
@@ -636,7 +636,10 @@ impl Act {
             .filter_map(|stop| match stop {
                 Stop::Control(name) => {
                     let wanted = if name.is_empty() { names(&self.command, self.work.label.as_deref()) } else { vec![plain(name)] };
-                    control(host, &wanted).map(|rect| Place { path: vec![rect.center()], button: Some(rect), how: How::Click })
+                    // A button the command names but the window does not show yet (one that comes on with a selection the
+                    // pointer is making) keeps its place in the order, to be found on the way
+                    let waiting = (!finds_itself).then(|| Place { path: Vec::new(), button: None, how: How::Click });
+                    control(host, &wanted).map(|rect| Place { path: vec![rect.center()], button: Some(rect), how: How::Click }).or(waiting)
                 }
                 Stop::Click(at) => Some(Place { path: vec![*at], button: None, how: How::Click }),
                 Stop::Hop(at) => Some(Place { path: vec![*at], button: None, how: How::Hop }),
@@ -644,14 +647,20 @@ impl Act {
                 Stop::Drag(path) => Some(Place { path: path.clone(), button: None, how: How::Drag }),
                 Stop::Box(from, to) => Some(Place { path: vec![*from, *to], button: None, how: How::Box }),
             })
-            .filter(|place| !place.path.is_empty() && place.path.iter().all(|p| p.is_finite() && screen.contains(*p)))
+            .filter(|place| place.path.iter().all(|p| p.is_finite() && screen.contains(*p)))
             .collect();
-        if self.skip_button && fresh.first().is_some_and(|place| place.button.is_some() && place.button == self.button) {
+        if self.skip_button && !fresh.is_empty() {
             fresh.remove(0);
         }
-        // Once planned, a control that closes (a gallery, a menu) must not shift the legs onto other places
-        if !self.planned || fresh.len() == self.places.len() {
+        if !self.planned {
             self.places = fresh;
+        } else if fresh.len() == self.places.len() {
+            // Once planned, a control that closes (a gallery, a menu) keeps its place
+            for (old, new) in self.places.iter_mut().zip(fresh) {
+                if !new.path.is_empty() {
+                    *old = new;
+                }
+            }
         }
     }
 
@@ -713,22 +722,13 @@ impl Plugin {
         let Some(act) = self.act.as_mut() else { return true };
         act.place(host);
         // A tab the app opened for this command draws its buttons a frame later: wait for them, briefly
-        if !act.planned && act.places.len() < act.work.stops.len().max(1) && now - act.leg_began < SETTLE {
+        let found = act.places.iter().filter(|place| !place.path.is_empty()).count();
+        if !act.planned && found < act.work.stops.len().max(1) && now - act.leg_began < SETTLE {
             return false;
         }
         if !act.planned {
             let last_button = self.ran.as_ref().and_then(|(ran, _)| ran.button);
             act.plan(now, share, last_button);
-            self.log.push(Played {
-                command: act.command.clone(),
-                label: act.label(),
-                buttons: act.places.iter().filter_map(|place| place.button).collect(),
-                places: act.places.iter().filter(|place| place.button.is_none()).count(),
-                boxes: act.places.iter().filter(|place| place.how == How::Box).count(),
-                seconds: act.legs.iter().map(|(_, seconds)| seconds).sum::<f64>() * act.speed,
-                count: act.count,
-                quick: act.skip_button,
-            });
         }
         let ripple = if act.skip_button { 0.6 } else { 1.0 };
         loop {
@@ -759,10 +759,23 @@ impl Plugin {
             act.leg_began += time;
             act.leg += 1;
             act.from = self.pos.unwrap_or(act.from);
-            if matches!(act.legs.get(act.leg), Some((Leg::Click(_) | Leg::Trace(_), _))) {
+            // Only a press on something ripples: a button never found is not pressed
+            if let Some((Leg::Click(i) | Leg::Trace(i), _)) = act.legs.get(act.leg)
+                && act.places.get(*i).is_some_and(|place| !place.path.is_empty())
+            {
                 self.ripples.push((act.from, act.leg_began, ripple));
             }
         }
+        self.log.push(Played {
+            command: act.command.clone(),
+            label: act.label(),
+            buttons: act.places.iter().filter_map(|place| place.button).collect(),
+            places: act.places.iter().filter(|place| place.button.is_none() && !place.path.is_empty()).count(),
+            boxes: act.places.iter().filter(|place| place.how == How::Box).count(),
+            seconds: act.legs.iter().map(|(_, seconds)| seconds).sum::<f64>() * act.speed,
+            count: act.count,
+            quick: act.skip_button,
+        });
         self.cue = None;
         self.failed = None;
         self.ran = self.act.take().map(|act| (act, now));
@@ -795,7 +808,7 @@ impl Plugin {
                 Some(error) => self.failed = Some((error, now)),
                 None => {
                     self.cue = Some((now, self.pos.unwrap_or_default()));
-                    self.landed = (steps > 1 || on_button).then_some((steps, now));
+                    self.landed = (steps > 1 || on_button).then_some((steps, now, self.pos.unwrap_or_default()));
                 }
             }
         }
@@ -804,7 +817,7 @@ impl Plugin {
         if self.failed.as_ref().is_some_and(|(_, at)| now - at > FAILED) {
             self.failed = None;
         }
-        if self.landed.is_some_and(|(_, at)| now - at > LANDED) {
+        if self.landed.is_some_and(|(_, at, _)| now - at > LANDED) {
             self.landed = None;
         }
         // A run ends once it has been quiet a moment: its ring closes
@@ -839,7 +852,7 @@ impl Plugin {
         let resting = self.park.is_some();
         // A click squeezes the pointer a moment and lets it spring back; a drag holds it pressed
         let pressing = match (place, self.act.as_ref()) {
-            (Some((Leg::Click(_), _)), Some(act)) => now - act.leg_began < SQUEEZE.min(act.leg_time()),
+            (Some((Leg::Click(_), place)), Some(act)) => !place.path.is_empty() && now - act.leg_began < SQUEEZE.min(act.leg_time()),
             (Some((Leg::Trace(_), _)), _) => true,
             _ => false,
         };
@@ -852,7 +865,10 @@ impl Plugin {
         let alpha = (1.0 - self.near) * (1.0 - self.behind);
         let colour = if self.failed.is_some() { FAILURE } else { accent };
 
-        self.paint_cue(ctx, &painter, now);
+        // What the window painted, before the pointer paints anything: what settles and a lit button's words
+        let lighting = self.lit.is_some() || matches!(place, Some((Leg::Click(_), Place { button: Some(_), .. })));
+        let painted = (self.cue.is_some() || lighting).then(|| snapshot(ctx));
+        self.paint_cue(painted.as_deref().unwrap_or_default(), &painter, now);
         // A button it clicks lights up and stays lit a moment, its own label still readable on it
         if let Some((Leg::Click(_), Place { button: Some(button), .. })) = place {
             self.lit = Some((*button, now + LIT));
@@ -867,7 +883,7 @@ impl Plugin {
                     Shape::Mesh(mesh) => mesh.texture_id != egui::TextureId::default(),
                     _ => false,
                 };
-                let words = copies(ctx, &[Order::Background, Order::Middle, Order::Foreground], button, marks);
+                let words = copies(painted.as_deref().unwrap_or_default(), button, marks);
                 for copy in words {
                     painter.with_clip_rect(copy.clip_rect.intersect(button)).add(copy.shape);
                 }
@@ -903,7 +919,8 @@ impl Plugin {
         }
 
         // A command on many things lands with one clean ring on its button
-        if let Some((_, at)) = self.landed {
+        // The ring stays where it landed, on the button, should the pointer go on to the next command
+        if let Some((_, at, pos)) = self.landed {
             let k = ((now - at - AFTER) / RING_TIME) as f32;
             if (0.0..1.0).contains(&k) {
                 let r = RING * (1.0 - (1.0 - k).powi(4));
@@ -922,7 +939,7 @@ impl Plugin {
         });
         let pos = pos + vec2(shake, 0.0);
         // Squash and stretch as a command on many things lands
-        let squash = self.landed.map_or(0.0, |(_, at)| {
+        let squash = self.landed.filter(|_| self.act.is_none()).map_or(0.0, |(_, at, _)| {
             let k = (now - at - AFTER) / SQUASH;
             if (0.0..1.0).contains(&k) { ((k * std::f64::consts::PI * 1.5).cos() * (1.0 - k) * 0.26) as f32 } else { 0.0 }
         });
@@ -954,7 +971,7 @@ impl Plugin {
         }
         let name = match (&self.failed, self.landed) {
             (Some((error, _)), _) => format!("! {}", clip(said(error))),
-            (None, Some((steps, _))) if act.is_none() && steps > 1 => format!("{steps} done"),
+            (None, Some((steps, ..))) if act.is_none() && steps > 1 => format!("{steps} done"),
             _ => "Agent".to_owned(),
         };
         let under = if self.failed.is_some() { vec2(6.0, 27.0) } else { vec2(15.0, 18.0) } * size;
@@ -974,7 +991,7 @@ impl Plugin {
 
     /// What the last command changed settles into place: each thing's own pixels, drawn again a little larger,
     /// ease down onto it and fade, the one nearest where the pointer was first. Nothing is drawn round it.
-    fn paint_cue(&mut self, ctx: &Context, painter: &egui::Painter, now: f64) {
+    fn paint_cue(&mut self, painted: &[ClippedShape], painter: &egui::Painter, now: f64) {
         let (Some((at, from)), Some((ran, _))) = (self.cue, &self.ran) else { return };
         let still = &ran.work.still;
         let mut things: Vec<Rect> = ran
@@ -1001,7 +1018,7 @@ impl Plugin {
             return;
         }
         let whole = moving.iter().fold(Rect::NOTHING, |all, (rect, _)| all.union(*rect));
-        let pixels = copies(ctx, &[Order::Background, Order::Middle], whole, |_| true);
+        let pixels = copies(painted, whole, |_| true);
         for (rect, eased) in moving {
             let grown = 1.0 + CUE_GROW * (1.0 - eased);
             let strength = CUE_STRENGTH * (1.0 - eased);
@@ -1092,35 +1109,20 @@ fn changed_place(changed: &[Rect], screen: &Rect) -> Option<Pos2> {
     changed.iter().find(|rect| rect.is_finite() && rect.is_positive() && screen.contains(rect.center())).map(Rect::center)
 }
 
-/// The shapes the window painted this pass in layers of `orders` that reach into `within`, in window coordinates,
-/// each with its clip: the app's own pixels there, to draw again.
-fn copies(ctx: &Context, orders: &[Order], within: Rect, keep: impl Fn(&Shape) -> bool) -> Vec<ClippedShape> {
-    let mut layers: Vec<LayerId> = Vec::new();
-    for layer in std::iter::once(LayerId::background()).chain(ctx.memory(|memory| memory.layer_ids().collect::<Vec<_>>())) {
-        if orders.contains(&layer.order) && !layers.contains(&layer) {
-            layers.push(layer);
-        }
-    }
-    let placed: Vec<(LayerId, TSTransform)> =
-        layers.into_iter().map(|layer| (layer, ctx.layer_transform_to_global(layer).unwrap_or(TSTransform::IDENTITY))).collect();
+/// The shapes of `painted` that reach into `within`, each with its clip: the app's own pixels there, to draw again.
+fn copies(painted: &[ClippedShape], within: Rect, keep: impl Fn(&Shape) -> bool) -> Vec<ClippedShape> {
     let mut out = Vec::new();
-    ctx.graphics(|graphics| {
-        for (layer, to_global) in &placed {
-            let Some(list) = graphics.get(*layer) else { continue };
-            let local = to_global.inverse().mul_rect(within);
-            let start = out.len();
-            for entry in list.all_entries() {
-                flatten(entry.clip_rect, &entry.shape, local, &keep, &mut out);
-            }
-            if *to_global != TSTransform::IDENTITY {
-                for copy in &mut out[start..] {
-                    copy.shape.transform(*to_global);
-                    copy.clip_rect = to_global.mul_rect(copy.clip_rect);
-                }
-            }
-        }
-    });
+    for entry in painted {
+        flatten(entry.clip_rect, &entry.shape, within, &keep, &mut out);
+    }
     out
+}
+
+/// Everything the window painted this pass, in the order it is drawn: the app's own pixels, to draw again.
+fn snapshot(ctx: &Context) -> Vec<ClippedShape> {
+    let order: Vec<LayerId> = ctx.memory(|memory| memory.layer_ids().collect());
+    let mut layers = ctx.graphics(Clone::clone);
+    layers.drain(&order, &Default::default())
 }
 
 fn flatten(clip: Rect, shape: &Shape, within: Rect, keep: &impl Fn(&Shape) -> bool, out: &mut Vec<ClippedShape>) {
