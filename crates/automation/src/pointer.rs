@@ -1023,6 +1023,24 @@ impl Plugin {
             let textured =
                 pixels.iter().filter(|copy| matches!(&copy.shape, Shape::Mesh(mesh) if mesh.texture_id != egui::TextureId::default())).count();
             eprintln!("POINTER cue {whole:?}: {} of {} shapes copied, {textured} textured", pixels.len(), painted.len());
+            for (at, entry) in painted.iter().enumerate() {
+                let mut all = Vec::new();
+                flatten(entry.clip_rect, &entry.shape, entry.transform_after_tessellation, Rect::EVERYTHING, &|_: &Shape| true, &mut all);
+                for copy in all {
+                    if let Shape::Mesh(mesh) = &copy.shape
+                        && mesh.texture_id != egui::TextureId::default()
+                    {
+                        let colour = mesh.vertices.first().map(|vertex| vertex.color);
+                        eprintln!(
+                            "POINTER   textured #{at} {:?} {:?} clip {:?} colour {colour:?} verts {}",
+                            mesh.texture_id,
+                            copy.shape.visual_bounding_rect(),
+                            copy.clip_rect,
+                            mesh.vertices.len()
+                        );
+                    }
+                }
+            }
         }
         for (rect, eased) in moving {
             let grown = 1.0 + CUE_GROW * (1.0 - eased);
