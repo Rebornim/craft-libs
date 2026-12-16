@@ -1019,33 +1019,17 @@ impl Plugin {
         }
         let whole = moving.iter().fold(Rect::NOTHING, |all, (rect, _)| all.union(*rect));
         let pixels = copies(painted, whole, |_| true);
-        if std::env::var_os("CRAFT_POINTER_TRACE").is_some() {
-            let textured =
-                pixels.iter().filter(|copy| matches!(&copy.shape, Shape::Mesh(mesh) if mesh.texture_id != egui::TextureId::default())).count();
-            eprintln!("POINTER cue {whole:?}: {} of {} shapes copied, {textured} textured", pixels.len(), painted.len());
-            for (at, copy) in pixels.iter().enumerate() {
-                let what = match &copy.shape {
-                    Shape::Mesh(mesh) => format!(
-                        "mesh {:?} colour {:?} verts {}",
-                        mesh.texture_id,
-                        mesh.vertices.first().map(|vertex| vertex.color),
-                        mesh.vertices.len()
-                    ),
-                    Shape::Rect(rect) => format!("rect fill {:?} stroke {:?}", rect.fill, rect.stroke),
-                    Shape::Path(path) => format!("path fill {:?} stroke {:?} points {}", path.fill, path.stroke, path.points.len()),
-                    Shape::Circle(circle) => format!("circle fill {:?}", circle.fill),
-                    Shape::Text(_) => "text".to_owned(),
-                    other => format!("{:?}", std::mem::discriminant(other)),
-                };
-                eprintln!("POINTER   copy {at} {:?} clip {:?} {what}", copy.shape.visual_bounding_rect(), copy.clip_rect);
-            }
-        }
         for (rect, eased) in moving {
             let grown = 1.0 + CUE_GROW * (1.0 - eased);
             let strength = CUE_STRENGTH * (1.0 - eased);
             let centre = rect.center().to_vec2();
             let larger = TSTransform::new(centre * (1.0 - grown), grown);
-            for copy in pixels.iter().filter(|copy| copy.clip_rect.intersects(rect) && copy.shape.visual_bounding_rect().intersects(rect)) {
+            // Faded one by one, every layer under the thing would show through it: start at the last solid one that
+            // covers it whole, as one picture of it would
+            let there: Vec<&ClippedShape> =
+                pixels.iter().filter(|copy| copy.clip_rect.intersects(rect) && copy.shape.visual_bounding_rect().intersects(rect)).collect();
+            let from = there.iter().rposition(|copy| covers(copy, rect)).unwrap_or(0);
+            for copy in &there[from..] {
                 let mut shape = copy.shape.clone();
                 shape.transform(larger);
                 fade(&mut shape, strength);
@@ -1176,6 +1160,23 @@ fn flatten(clip: Rect, shape: &Shape, transform: TSTransform, within: Rect, keep
                 out.push(ClippedShape::new(clip, shape));
             }
         }
+    }
+}
+
+/// Whether `copy` paints solid over the whole of `rect`: a solid fill, or a picture with nothing see-through on it.
+fn covers(copy: &ClippedShape, rect: Rect) -> bool {
+    if !copy.clip_rect.contains_rect(rect) {
+        return false;
+    }
+    match &copy.shape {
+        Shape::Rect(shape) => shape.rect.contains_rect(rect) && shape.fill.is_opaque() && shape.corner_radius == egui::CornerRadius::ZERO,
+        Shape::Mesh(mesh) => {
+            mesh.texture_id != egui::TextureId::default()
+                && mesh.vertices.len() == 4
+                && mesh.vertices.iter().all(|vertex| vertex.color.is_opaque())
+                && copy.shape.visual_bounding_rect().contains_rect(rect)
+        }
+        _ => false,
     }
 }
 
