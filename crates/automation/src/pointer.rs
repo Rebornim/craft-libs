@@ -1113,37 +1113,53 @@ fn changed_place(changed: &[Rect], screen: &Rect) -> Option<Pos2> {
 fn copies(painted: &[ClippedShape], within: Rect, keep: impl Fn(&Shape) -> bool) -> Vec<ClippedShape> {
     let mut out = Vec::new();
     for entry in painted {
-        flatten(entry.clip_rect, &entry.shape, within, &keep, &mut out);
+        flatten(entry.clip_rect, &entry.shape, entry.transform_after_tessellation, within, &keep, &mut out);
     }
     out
 }
 
-/// Everything the window painted this pass, in the order it is drawn: the app's own pixels, to draw again.
+/// Everything the window painted this pass, in the order it is drawn and where it shows on screen (a zoomed canvas's
+/// layer moved by its transform): the app's own pixels, to draw again.
 fn snapshot(ctx: &Context) -> Vec<ClippedShape> {
     let order: Vec<LayerId> = ctx.memory(|memory| memory.layer_ids().collect());
+    let moved: Vec<(LayerId, TSTransform)> =
+        order.iter().filter_map(|layer| Some((*layer, ctx.layer_transform_to_global(*layer).filter(|to| *to != TSTransform::IDENTITY)?))).collect();
     let mut layers = ctx.graphics(Clone::clone);
-    layers.drain(&order, &Default::default())
+    layers.drain(&order, &transforms(moved))
 }
 
-fn flatten(clip: Rect, shape: &Shape, within: Rect, keep: &impl Fn(&Shape) -> bool, out: &mut Vec<ClippedShape>) {
+/// The layer transforms in the map `GraphicLayers::drain` takes.
+fn transforms<M: Default + Extend<(LayerId, TSTransform)>>(moved: Vec<(LayerId, TSTransform)>) -> M {
+    let mut map = M::default();
+    map.extend(moved);
+    map
+}
+
+/// Each shape in `shape` on its own, moved by the transform egui paints it with and clipped as it shows: a paint
+/// chunk's member moves by its own transform after the chunk's and shows only inside its own clip within the chunk's.
+fn flatten(clip: Rect, shape: &Shape, transform: TSTransform, within: Rect, keep: &impl Fn(&Shape) -> bool, out: &mut Vec<ClippedShape>) {
     if !clip.intersects(within) {
         return;
     }
     match shape {
         Shape::PaintChunk(inner) => {
             for entry in inner.iter() {
-                flatten(clip.intersect(entry.clip_rect), &entry.shape, within, keep, out);
+                flatten(clip.intersect(transform * entry.clip_rect), &entry.shape, transform * entry.transform_after_tessellation, within, keep, out);
             }
         }
         Shape::Vec(shapes) => {
             for shape in shapes {
-                flatten(clip, shape, within, keep, out);
+                flatten(clip, shape, transform, within, keep, out);
             }
         }
         Shape::Noop | Shape::Callback(_) => {}
         shape => {
-            if shape.visual_bounding_rect().intersects(within) && keep(shape) {
-                out.push(ClippedShape::new(clip, shape.clone()));
+            if (transform * shape.visual_bounding_rect()).intersects(within) && keep(shape) {
+                let mut shape = shape.clone();
+                if transform != TSTransform::IDENTITY {
+                    shape.transform(transform);
+                }
+                out.push(ClippedShape::new(clip, shape));
             }
         }
     }
