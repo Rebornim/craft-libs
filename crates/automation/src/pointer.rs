@@ -1023,23 +1023,21 @@ impl Plugin {
             let textured =
                 pixels.iter().filter(|copy| matches!(&copy.shape, Shape::Mesh(mesh) if mesh.texture_id != egui::TextureId::default())).count();
             eprintln!("POINTER cue {whole:?}: {} of {} shapes copied, {textured} textured", pixels.len(), painted.len());
-            for (at, entry) in painted.iter().enumerate() {
-                let mut all = Vec::new();
-                flatten(entry.clip_rect, &entry.shape, entry.transform_after_tessellation, Rect::EVERYTHING, &|_: &Shape| true, &mut all);
-                for copy in all {
-                    if let Shape::Mesh(mesh) = &copy.shape
-                        && mesh.texture_id != egui::TextureId::default()
-                    {
-                        let colour = mesh.vertices.first().map(|vertex| vertex.color);
-                        eprintln!(
-                            "POINTER   textured #{at} {:?} {:?} clip {:?} colour {colour:?} verts {}",
-                            mesh.texture_id,
-                            copy.shape.visual_bounding_rect(),
-                            copy.clip_rect,
-                            mesh.vertices.len()
-                        );
-                    }
-                }
+            for (at, copy) in pixels.iter().enumerate() {
+                let what = match &copy.shape {
+                    Shape::Mesh(mesh) => format!(
+                        "mesh {:?} colour {:?} verts {}",
+                        mesh.texture_id,
+                        mesh.vertices.first().map(|vertex| vertex.color),
+                        mesh.vertices.len()
+                    ),
+                    Shape::Rect(rect) => format!("rect fill {:?} stroke {:?}", rect.fill, rect.stroke),
+                    Shape::Path(path) => format!("path fill {:?} stroke {:?} points {}", path.fill, path.stroke, path.points.len()),
+                    Shape::Circle(circle) => format!("circle fill {:?}", circle.fill),
+                    Shape::Text(_) => "text".to_owned(),
+                    other => format!("{:?}", std::mem::discriminant(other)),
+                };
+                eprintln!("POINTER   copy {at} {:?} clip {:?} {what}", copy.shape.visual_bounding_rect(), copy.clip_rect);
             }
         }
         for (rect, eased) in moving {
