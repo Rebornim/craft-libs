@@ -1144,18 +1144,11 @@ fn copies(painted: &[ClippedShape], within: Rect, keep: impl Fn(&Shape) -> bool)
 /// Everything the window painted this pass, in the order it is drawn and where it shows on screen (a zoomed canvas's
 /// layer moved by its transform): the app's own pixels, to draw again.
 fn snapshot(ctx: &Context) -> Vec<ClippedShape> {
-    let order: Vec<LayerId> = ctx.memory(|memory| memory.layer_ids().collect());
-    let moved: Vec<(LayerId, TSTransform)> =
-        order.iter().filter_map(|layer| Some((*layer, ctx.layer_transform_to_global(*layer).filter(|to| *to != TSTransform::IDENTITY)?))).collect();
+    // Every layer's transform, a canvas's sublayer included: a sublayer is not in the area order, so it cannot be
+    // asked for one by one
+    let (order, to_global) = ctx.memory(|memory| (memory.layer_ids().collect::<Vec<LayerId>>(), memory.to_global.clone()));
     let mut layers = ctx.graphics(Clone::clone);
-    layers.drain(&order, &transforms(moved))
-}
-
-/// The layer transforms in the map `GraphicLayers::drain` takes.
-fn transforms<M: Default + Extend<(LayerId, TSTransform)>>(moved: Vec<(LayerId, TSTransform)>) -> M {
-    let mut map = M::default();
-    map.extend(moved);
-    map
+    layers.drain(&order, &to_global)
 }
 
 /// Each shape in `shape` on its own, moved by the transform egui paints it with and clipped as it shows: a paint
