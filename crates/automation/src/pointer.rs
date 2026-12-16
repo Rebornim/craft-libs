@@ -1019,6 +1019,11 @@ impl Plugin {
         }
         let whole = moving.iter().fold(Rect::NOTHING, |all, (rect, _)| all.union(*rect));
         let pixels = copies(painted, whole, |_| true);
+        if std::env::var_os("CRAFT_POINTER_TRACE").is_some() {
+            let textured =
+                pixels.iter().filter(|copy| matches!(&copy.shape, Shape::Mesh(mesh) if mesh.texture_id != egui::TextureId::default())).count();
+            eprintln!("POINTER cue {whole:?}: {} of {} shapes copied, {textured} textured", pixels.len(), painted.len());
+        }
         for (rect, eased) in moving {
             let grown = 1.0 + CUE_GROW * (1.0 - eased);
             let strength = CUE_STRENGTH * (1.0 - eased);
