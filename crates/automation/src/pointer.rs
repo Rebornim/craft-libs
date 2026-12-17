@@ -419,18 +419,18 @@ pub fn aim(ctx: &Context, work: impl FnOnce(&str, &Value, bool) -> Option<Work>)
 }
 
 /// Notes where the window drew a place of its own this pass (a row, a picker, a field), by `key`, for [`noted`].
-pub fn note(ctx: &Context, key: impl std::hash::Hash, rect: Rect) {
+pub fn note(ctx: &Context, key: impl std::hash::Hash + std::fmt::Debug, rect: Rect) {
     let pass = ctx.cumulative_pass_nr();
     ctx.data_mut(|data| data.insert_temp(Id::new(("craft agent pointer place", key)), (rect, pass)));
 }
 
 /// Takes back a place noted with [`note`]: the window no longer shows it.
-pub fn forget(ctx: &Context, key: impl std::hash::Hash) {
+pub fn forget(ctx: &Context, key: impl std::hash::Hash + std::fmt::Debug) {
     ctx.data_mut(|data| data.remove::<(Rect, u64)>(Id::new(("craft agent pointer place", key))));
 }
 
 /// Where the window drew the place noted as `key` this pass or just before; none once it is gone, never where it was.
-pub fn noted(ctx: &Context, key: impl std::hash::Hash) -> Option<Rect> {
+pub fn noted(ctx: &Context, key: impl std::hash::Hash + std::fmt::Debug) -> Option<Rect> {
     let pass = ctx.cumulative_pass_nr();
     ctx.data(|data| data.get_temp::<(Rect, u64)>(Id::new(("craft agent pointer place", key))))
         .filter(|(rect, at)| pass.saturating_sub(*at) <= NOTED && rect.is_finite())
