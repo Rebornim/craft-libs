@@ -47,7 +47,8 @@ const RIPPLE: f64 = 0.6;
 /// How long the action's name and its job's shape stay once it ran.
 const GLOW: f64 = 1.5;
 const FAILED: f64 = 2.4;
-const REST: f64 = 2.0;
+/// Quiet time before it goes home: long enough that the agent thinking between commands never reads as done.
+const REST: f64 = 30.0;
 /// The glide into the resting place.
 const PARK: f64 = 0.75;
 /// How long a clicked button stays lit, and how quickly it goes out.
@@ -1125,8 +1126,15 @@ impl egui::Plugin for Plugin {
         let Some(pos) = self.pos else { return };
         self.paint(&ctx, now, pos);
         let busy = self.act.is_some() || self.run.is_some() || self.cue.is_some() || !self.ripples.is_empty() || self.settling;
-        if busy || self.ran.as_ref().is_some_and(|(_, at)| now - at < REST + PARK + 1.0) {
+        if busy {
             ctx.request_repaint();
+        } else if let Some((_, at)) = &self.ran {
+            let quiet = now - at;
+            if quiet < REST {
+                ctx.request_repaint_after(std::time::Duration::from_secs_f64(REST - quiet));
+            } else if quiet < REST + PARK + 1.0 {
+                ctx.request_repaint();
+            }
         }
     }
 }
