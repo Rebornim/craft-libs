@@ -1028,41 +1028,7 @@ impl Plugin {
         let alpha = (1.0 - self.near) * (1.0 - self.behind);
         let colour = if self.failed.is_some() { FAILURE } else { accent };
 
-        // A button that is gone (a menu that closed) takes its light and its landing ring with it
-        if self.lit.is_some() || self.landed_on.is_some() {
-            let host = WindowHost::of(ctx);
-            if self.lit.is_some_and(|(button, _)| !still_shown(&host, button)) {
-                self.lit = None;
-            }
-            if self.landed_on.is_some_and(|button| !still_shown(&host, button)) {
-                (self.landed, self.landed_on) = (None, None);
-            }
-        }
-        // What the window painted, before the pointer paints anything: a lit button's words
-        let lighting = self.lit.is_some() || matches!(place, Some((Leg::Click(_), Place { button: Some(_), .. })));
-        let painted = lighting.then(|| snapshot(ctx));
-        // A button it clicks lights up and stays lit a moment, its own label still readable on it
-        if let Some((Leg::Click(_), Place { button: Some(button), .. })) = place {
-            self.lit = Some((*button, now + LIT));
-        }
-        if let Some((button, until)) = self.lit {
-            let left = ((until - now) / LIT_OUT).clamp(0.0, 1.0) as f32;
-            if left > 0.0 {
-                painter.rect_filled(button, 5.0, accent.gamma_multiply(0.55 * left));
-                // Its words and icons, drawn again over the light
-                let marks = |shape: &Shape| match shape {
-                    Shape::Text(_) => true,
-                    Shape::Mesh(mesh) => mesh.texture_id != egui::TextureId::default(),
-                    _ => false,
-                };
-                let words = copies(painted.as_deref().unwrap_or_default(), button, marks);
-                for copy in words {
-                    painter.with_clip_rect(copy.clip_rect.intersect(button)).add(copy.shape);
-                }
-            } else {
-                self.lit = None;
-            }
-        }
+        self.paint_lit(ctx, &painter, accent, place, now);
         let act = self.act.as_ref();
         // A shape being moved travels with the pointer, as its outline
         if let (Some((Leg::Trace(_), Place { path, how: How::Drag | How::Trace, .. })), Some(Act { work, .. })) = (place, act)
@@ -1158,6 +1124,45 @@ impl Plugin {
         let named = act.or(self.ran.as_ref().filter(|(_, at)| now - at < GLOW).map(|(ran, _)| ran));
         if let Some(act) = named {
             tag(&painter, below, &act.label(), CHIP, Color32::WHITE, alpha, size);
+        }
+    }
+
+    /// The button it clicks, lit up a moment with its own words still readable on it; a button that is gone (a menu
+    /// that closed) takes its light and its landing ring with it.
+    fn paint_lit(&mut self, ctx: &Context, painter: &egui::Painter, accent: Color32, place: Option<(&Leg, &Place)>, now: f64) {
+        if self.lit.is_some() || self.landed_on.is_some() {
+            let host = WindowHost::of(ctx);
+            if self.lit.is_some_and(|(button, _)| !still_shown(&host, button)) {
+                self.lit = None;
+            }
+            if self.landed_on.is_some_and(|button| !still_shown(&host, button)) {
+                (self.landed, self.landed_on) = (None, None);
+            }
+        }
+        // What the window painted, before the pointer paints anything: a lit button's words
+        let lighting = self.lit.is_some() || matches!(place, Some((Leg::Click(_), Place { button: Some(_), .. })));
+        let painted = lighting.then(|| snapshot(ctx));
+        // A button it clicks lights up and stays lit a moment, its own label still readable on it
+        if let Some((Leg::Click(_), Place { button: Some(button), .. })) = place {
+            self.lit = Some((*button, now + LIT));
+        }
+        if let Some((button, until)) = self.lit {
+            let left = ((until - now) / LIT_OUT).clamp(0.0, 1.0) as f32;
+            if left > 0.0 {
+                painter.rect_filled(button, 5.0, accent.gamma_multiply(0.55 * left));
+                // Its words and icons, drawn again over the light
+                let marks = |shape: &Shape| match shape {
+                    Shape::Text(_) => true,
+                    Shape::Mesh(mesh) => mesh.texture_id != egui::TextureId::default(),
+                    _ => false,
+                };
+                let words = copies(painted.as_deref().unwrap_or_default(), button, marks);
+                for copy in words {
+                    painter.with_clip_rect(copy.clip_rect.intersect(button)).add(copy.shape);
+                }
+            } else {
+                self.lit = None;
+            }
         }
     }
 
@@ -1617,7 +1622,7 @@ const DROP: &[(bool, &[(f32, f32)])] = &[(
 )];
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use craft_ui::testing::trial;
 
     use super::ascii;
