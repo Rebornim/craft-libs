@@ -17,7 +17,9 @@
 //! is [`Stop::Missing`], where the pointer stays put (never a stand-in place) and [`Played::missed`] counts it; a
 //! question that changes nothing is [`Work::looking`], where the pointer does not move; the keys of a shortcut are
 //! [`Work::keys`], drawn as a key beside the pointer; the caption is the one said before the command ran, in plain
-//! ASCII. Where the app drew its own places is noted with [`note`] and found again with [`noted`].
+//! ASCII. Where the app drew its own places is noted with [`note`] and found again with [`noted`]. A control the app
+//! found itself, such as a menu item, is [`Stop::Press`] and lights up as it is clicked; the command runs on the last
+//! click, so the app closes a menu it opened when the command has run, not before.
 
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};
@@ -96,6 +98,9 @@ pub enum Stop {
     Control(String),
     /// Click this place.
     Click(Pos2),
+    /// Click the control the window drew here, such as an item of a menu the app opened for the pointer: it lights
+    /// up under the pointer as a named button does.
+    Press(Rect),
     /// Go to this place without pressing: where a thing will land, or a thing a key works on.
     Hop(Pos2),
     /// Press at the first place, follow the others and let go.
@@ -777,6 +782,7 @@ impl Act {
                     found.or_else(|| (!finds_itself).then(|| Place { missed: Some(looked), path: Vec::new(), button: None, how: How::Click }))
                 }
                 Stop::Click(at) => Some(Place { missed: None, path: vec![*at], button: None, how: How::Click }),
+                Stop::Press(rect) => Some(Place { missed: None, path: vec![rect.center()], button: Some(*rect), how: How::Click }),
                 Stop::Hop(at) => Some(Place { missed: None, path: vec![*at], button: None, how: How::Hop }),
                 Stop::Trace(path) => Some(Place { missed: None, path: path.clone(), button: None, how: How::Trace }),
                 Stop::Drag(path) => Some(Place { missed: None, path: path.clone(), button: None, how: How::Drag }),
