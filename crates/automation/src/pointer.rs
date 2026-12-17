@@ -12,6 +12,12 @@
 //! they change. A run of the same command is acted out in full twice, then quickly, with a ring that fills as each
 //! one lands and closes when the run ends. Once a command ran the pointer goes to what it changed; nothing is drawn
 //! over or round it.
+//!
+//! What every app gets the same way: the command is held until the pointer has landed; a place the app cannot find
+//! is [`Stop::Missing`], where the pointer stays put (never a stand-in place) and [`Played::missed`] counts it; a
+//! question that changes nothing is [`Work::looking`], where the pointer does not move; the keys of a shortcut are
+//! [`Work::keys`], drawn as a key beside the pointer; the caption is the one said before the command ran, in plain
+//! ASCII. Where the app drew its own places is noted with [`note`] and found again with [`noted`].
 
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};
@@ -77,6 +83,11 @@ const RUN_QUIET: f64 = 0.8;
 /// How many things a run's ring has room for before it makes room for more.
 const RUN_SLOTS: usize = 8;
 const FAILURE: Color32 = Color32::from_rgb(0xb3, 0x16, 0x1f);
+/// How long a command's keys stay once it stops asking for them, and a right-click's.
+const KEY_HOLD: f64 = 1.2;
+const KEY_BRIEF: f64 = 0.35;
+/// How many passes a place the app noted counts as drawn: one gone from the window is gone for the pointer.
+const NOTED: u64 = 2;
 
 /// One thing the pointer does for a command.
 #[derive(Clone, Debug, PartialEq)]
@@ -93,6 +104,11 @@ pub enum Stop {
     Box(Pos2, Pos2),
     /// Press at the first place and drag through the others with the arrow: a slider, or a turn of the view.
     Drag(Vec<Pos2>),
+    /// Stay where the pointer is and press nothing, on purpose: a key pressed where it is.
+    Stay,
+    /// The place the command works on is not on screen: the pointer stays where it is, presses nothing and counts it
+    /// in [`Played::missed`], never going to another place instead. The text says what was looked for.
+    Missing(String),
 }
 
 /// Where a command works on screen now. [`aim`] asks again every frame, so a place on a model or in a scrolled page
@@ -119,6 +135,33 @@ pub struct Work {
     pub accent: Option<Color32>,
     /// The app is still bringing the work into view, such as a list scrolling to its row: the pointer waits a moment.
     pub coming: bool,
+    /// A question that changes nothing: the pointer stays where it is and its caption starts `Looking:`.
+    pub looking: bool,
+    /// The keys of the command's shortcut, or a key held with its click, drawn as a key beside the pointer while the
+    /// command is acted out and a moment after.
+    pub keys: Option<Keys>,
+}
+
+/// Keys the pointer shows beside it, in plain ASCII (`Ctrl+D`, `R + click`), and how long they stay once the command
+/// stops asking for them; the next command takes them away.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Keys {
+    /// The keys, as a person reads them.
+    pub text: String,
+    /// Seconds they stay after the last frame that asked for them.
+    pub hold: f64,
+}
+
+impl Keys {
+    /// Keys that stay a moment once the command ran.
+    pub fn new(text: impl Into<String>) -> Self {
+        Self { text: text.into(), hold: KEY_HOLD }
+    }
+
+    /// A key that goes as soon as the click it came with is done, such as the right-click that opens a menu.
+    pub fn brief(text: impl Into<String>) -> Self {
+        Self { text: text.into(), hold: KEY_BRIEF }
+    }
 }
 
 /// The requests of one server the app has not taken yet.
@@ -162,11 +205,15 @@ enum How {
     Trace,
     Box,
     Drag,
+    /// Nowhere to go: the pointer stays where it is.
+    Stay,
 }
 
 /// A place of a command's stops, found on screen.
 #[derive(Clone, Debug)]
 struct Place {
+    /// What the place is while it is not found: a button the window does not show.
+    missed: Option<String>,
     path: Vec<Pos2>,
     /// The button the place is, for a control.
     button: Option<Rect>,
@@ -212,6 +259,8 @@ struct Act {
     boxed: Option<Rect>,
     /// The app said what it changed, after it ran.
     after: bool,
+    /// The stops the app named that were not found on screen, as the plan was made.
+    missed: Vec<String>,
 }
 
 /// A run of the same command: how many of it landed, which failed, and its ring.
@@ -284,6 +333,8 @@ struct Plugin {
     failed: Option<(String, f64)>,
     /// A click's ripple: where, when and how big.
     ripples: Vec<(Pos2, f64, f32)>,
+    /// The keys shown beside the pointer, until when.
+    keys: Option<(String, f64)>,
     accent: Option<Color32>,
     /// What the pointer did, for the check every app runs.
     log: Vec<Played>,
@@ -308,6 +359,9 @@ pub struct Played {
     pub count: usize,
     /// It went quickly, without its button: a later one of a run.
     pub quick: bool,
+    /// What the command works on that was not on screen, so the pointer stayed put: each one a place the app could
+    /// not find, or a button no control of the window is named for. Empty when everything was found.
+    pub missed: Vec<String>,
 }
 
 /// Turns the pointer on or off for a window.
@@ -346,15 +400,41 @@ pub fn aim(ctx: &Context, work: impl FnOnce(&str, &Value, bool) -> Option<Work>)
     });
     let Some((command, params, ran)) = current.flatten() else { return };
     let Some(found) = work(&command, &params, ran) else { return };
+    let now = ctx.input(|i| i.time);
     ctx.with_plugin(|p: &mut Plugin| {
         p.accent = found.accent.or(p.accent);
+        // Keys show while the command is acted out, and their moment after
+        if let (Some(keys), Some(_)) = (&found.keys, &p.act) {
+            p.keys = Some((ascii(&keys.text), now + keys.hold));
+        }
         if let Some(act) = p.act.as_mut() {
             act.work = found;
         } else if let Some((act, _)) = p.ran.as_mut() {
-            act.work = found;
+            // The caption says what the command did as it was acted out: what it removed or renamed is still named
+            let label = act.work.label.take();
+            act.work = Work { label: label.or(found.label.clone()), ..found };
             act.after = true;
         }
     });
+}
+
+/// Notes where the window drew a place of its own this pass (a row, a picker, a field), by `key`, for [`noted`].
+pub fn note(ctx: &Context, key: impl std::hash::Hash, rect: Rect) {
+    let pass = ctx.cumulative_pass_nr();
+    ctx.data_mut(|data| data.insert_temp(Id::new(("craft agent pointer place", key)), (rect, pass)));
+}
+
+/// Takes back a place noted with [`note`]: the window no longer shows it.
+pub fn forget(ctx: &Context, key: impl std::hash::Hash) {
+    ctx.data_mut(|data| data.remove::<(Rect, u64)>(Id::new(("craft agent pointer place", key))));
+}
+
+/// Where the window drew the place noted as `key` this pass or just before; none once it is gone, never where it was.
+pub fn noted(ctx: &Context, key: impl std::hash::Hash) -> Option<Rect> {
+    let pass = ctx.cumulative_pass_nr();
+    ctx.data(|data| data.get_temp::<(Rect, u64)>(Id::new(("craft agent pointer place", key))))
+        .filter(|(rect, at)| pass.saturating_sub(*at) <= NOTED && rect.is_finite())
+        .map(|(rect, _)| rect)
 }
 
 /// The command of a request that changes something, with its parameters. Reading, screenshots and the agent's own
@@ -410,6 +490,8 @@ pub(crate) fn ready(request: &ControlRequest) -> bool {
         if p.act.as_ref().is_none_or(|act| act.id != id) {
             let count = p.ran.as_ref().filter(|(ran, at)| ran.command == command && now - at < AGAIN).map_or(1, |(ran, _)| ran.count + 1);
             p.follow_run(&command, count, now);
+            // The keys of the command before go as this one starts
+            p.keys = None;
             // A command that finds nothing on screen still shows its name where the pointer is
             let from = *p.pos.get_or_insert(centre);
             p.act = Some(Act {
@@ -431,6 +513,7 @@ pub(crate) fn ready(request: &ControlRequest) -> bool {
                 planned: false,
                 boxed: None,
                 after: false,
+                missed: Vec::new(),
             });
             // The app says where the work is at its next frame.
             return false;
@@ -594,7 +677,7 @@ impl Act {
             Job::Draw
         } else if has(&["fill", "color", "colour", "recolor"]) {
             Job::Fill
-        } else if has(&["text", "type", "write", "rename", "typing"]) || words.contains("text box") {
+        } else if has(&["text", "type", "write", "rename", "typing"]) {
             Job::Type
         } else if has(&["move", "nudge", "position", "orbit", "pan"]) || self.work.stops.iter().any(|stop| matches!(stop, Stop::Drag(_))) {
             Job::Move
@@ -615,9 +698,11 @@ impl Act {
 
     fn label(&self) -> String {
         let name = self.name();
+        let name = if self.work.looking && !name.starts_with("Looking") { format!("Looking: {name}") } else { name };
         let name = if self.steps > 1 { format!("Adding {}: {name}", self.steps) } else { name };
         // The app's own caption already names what differs between repeats
-        if self.count > 1 && self.work.label.is_none() { format!("{name}  ×{}", self.count) } else { name }
+        let name = if self.count > 1 && self.work.label.is_none() { format!("{name}  x{}", self.count) } else { name };
+        ascii(&name)
     }
 
     fn name(&self) -> String {
@@ -649,29 +734,60 @@ impl Act {
 
     /// Finds the places again: the view may have moved since the last frame.
     fn place(&mut self, host: &WindowHost) {
-        let finds_itself = self.work.stops.is_empty();
+        // A question goes nowhere: the pointer stays where it is
+        let looking = [Stop::Stay];
+        let finds_itself = self.work.stops.is_empty() && !self.work.looking;
         let own = [Stop::Control(String::new())];
-        let stops: &[Stop] = if finds_itself { &own } else { &self.work.stops };
+        let stops: &[Stop] = if self.work.looking {
+            &looking
+        } else if finds_itself {
+            &own
+        } else {
+            &self.work.stops
+        };
         let screen = host.context().content_rect();
-        let mut fresh: Vec<Place> = stops
-            .iter()
-            .filter_map(|stop| match stop {
+        let mut missed = Vec::new();
+        let mut fresh: Vec<Place> = Vec::new();
+        for stop in stops {
+            let found = match stop {
                 Stop::Control(name) => {
                     let given = !name.is_empty();
                     let wanted = if given { vec![plain(name)] } else { names(&self.command, self.work.label.as_deref()) };
+                    let found = control(host, &wanted, given).map(|rect| Place {
+                        missed: None,
+                        path: vec![rect.center()],
+                        button: Some(rect),
+                        how: How::Click,
+                    });
+                    let looked = if given { format!("button {name:?}") } else { "its own button".to_owned() };
+                    if found.is_none() && finds_itself {
+                        missed.push(looked.clone());
+                    }
                     // A button the command names but the window does not show yet (one that comes on with a selection the
                     // pointer is making) keeps its place in the order, to be found on the way
-                    let waiting = (!finds_itself).then(|| Place { path: Vec::new(), button: None, how: How::Click });
-                    control(host, &wanted, given).map(|rect| Place { path: vec![rect.center()], button: Some(rect), how: How::Click }).or(waiting)
+                    found.or_else(|| (!finds_itself).then(|| Place { missed: Some(looked), path: Vec::new(), button: None, how: How::Click }))
                 }
-                Stop::Click(at) => Some(Place { path: vec![*at], button: None, how: How::Click }),
-                Stop::Hop(at) => Some(Place { path: vec![*at], button: None, how: How::Hop }),
-                Stop::Trace(path) => Some(Place { path: path.clone(), button: None, how: How::Trace }),
-                Stop::Drag(path) => Some(Place { path: path.clone(), button: None, how: How::Drag }),
-                Stop::Box(from, to) => Some(Place { path: vec![*from, *to], button: None, how: How::Box }),
-            })
-            .filter(|place| place.path.iter().all(|p| p.is_finite() && screen.contains(*p)))
-            .collect();
+                Stop::Click(at) => Some(Place { missed: None, path: vec![*at], button: None, how: How::Click }),
+                Stop::Hop(at) => Some(Place { missed: None, path: vec![*at], button: None, how: How::Hop }),
+                Stop::Trace(path) => Some(Place { missed: None, path: path.clone(), button: None, how: How::Trace }),
+                Stop::Drag(path) => Some(Place { missed: None, path: path.clone(), button: None, how: How::Drag }),
+                Stop::Box(from, to) => Some(Place { missed: None, path: vec![*from, *to], button: None, how: How::Box }),
+                Stop::Stay => Some(Place { missed: None, path: Vec::new(), button: None, how: How::Stay }),
+                Stop::Missing(what) => {
+                    missed.push(if what.is_empty() { "its place".to_owned() } else { what.clone() });
+                    Some(Place { missed: None, path: Vec::new(), button: None, how: How::Stay })
+                }
+            };
+            match found {
+                Some(place) if place.path.iter().all(|p| p.is_finite() && screen.contains(*p)) => fresh.push(place),
+                // Off the window: the pointer does not go there, nor anywhere else instead
+                Some(_) => missed.push("a place off the window".to_owned()),
+                None => {}
+            }
+        }
+        if !self.planned {
+            self.missed = missed;
+        }
         if self.skip_button && !fresh.is_empty() {
             fresh.remove(0);
         }
@@ -698,9 +814,13 @@ impl Act {
             self.skip_button = true;
         }
         for (i, place) in self.places.iter().enumerate() {
+            // Staying put takes no time of its own
+            if place.how == How::Stay {
+                continue;
+            }
             self.legs.push((Leg::Glide(i), GLIDE + LAND));
             match place.how {
-                How::Hop => {}
+                How::Hop | How::Stay => {}
                 How::Click => self.legs.push((Leg::Click(i), CLICK)),
                 // A box or a drag goes at the pace of a glide; a stroke slower, the longer it is
                 How::Box | How::Drag => self.legs.push((Leg::Trace(i), GLIDE + LAND)),
@@ -748,8 +868,8 @@ impl Plugin {
         let Some(act) = self.act.as_mut() else { return true };
         act.place(host);
         // A tab the app opened for this command draws its buttons a frame later: wait for them, briefly
-        let found = act.places.iter().filter(|place| !place.path.is_empty()).count();
-        if !act.planned && found < act.work.stops.len().max(1) && now - act.leg_began < SETTLE {
+        let found = act.places.iter().filter(|place| !place.path.is_empty() || place.how == How::Stay).count();
+        if !act.planned && !act.work.looking && found < act.work.stops.len().max(1) && now - act.leg_began < SETTLE {
             return false;
         }
         if !act.planned && act.work.coming && now - act.leg_began < COMING {
@@ -804,6 +924,13 @@ impl Plugin {
             seconds: act.legs.iter().map(|(_, seconds)| seconds).sum::<f64>() * act.speed,
             count: act.count,
             quick: act.skip_button || act.quick,
+            // What was never found: what the plan missed, and the buttons that did not show on the way
+            missed: act
+                .missed
+                .iter()
+                .cloned()
+                .chain(act.places.iter().filter(|place| place.path.is_empty()).filter_map(|place| place.missed.clone()))
+                .collect(),
         });
         self.failed = None;
         self.ran = self.act.take().map(|act| (act, now));
@@ -1007,7 +1134,7 @@ impl Plugin {
             check(&painter, pos, size, ((now - closed) / 0.2).clamp(0.0, 1.0) as f32, accent, fade * alpha);
         }
         let name = match (&self.failed, self.landed) {
-            (Some((error, _)), _) => format!("! {}", clip(said(error))),
+            (Some((error, _)), _) => format!("! {}", clip(&ascii(said(error)))),
             (None, Some((steps, ..))) if act.is_none() && steps > 1 => format!("{steps} done"),
             _ => "Agent".to_owned(),
         };
@@ -1024,7 +1151,51 @@ impl Plugin {
         if let Some(act) = named {
             tag(&painter, below, &act.label(), CHIP, Color32::WHITE, alpha, size);
         }
+        if self.keys.as_ref().is_some_and(|(_, until)| now > *until) {
+            self.keys = None;
+        }
+        if let Some((keys, _)) = &self.keys {
+            keycap(&painter, pos, keys, alpha);
+        }
     }
+}
+
+/// Keys drawn as a key above and to the left of the pointer's tip, clear of its name below it.
+fn keycap(painter: &egui::Painter, at: Pos2, keys: &str, alpha: f32) {
+    let font = FontId::proportional(13.0);
+    let galley = painter.layout_no_wrap(keys.to_owned(), font, Color32::WHITE);
+    let size = galley.size() + vec2(14.0, 8.0);
+    let screen = painter.ctx().content_rect();
+    let corner = pos2((at.x - size.x - 6.0).max(screen.left() + 2.0), (at.y - size.y - 6.0).max(screen.top() + 2.0));
+    let rect = Rect::from_min_size(corner, size);
+    painter.rect_filled(rect.translate(vec2(0.0, 3.0)), 5.0, Color32::from_rgb(0x0b, 0x0c, 0x0e).gamma_multiply(alpha));
+    painter.rect_filled(rect, 5.0, CHIP.gamma_multiply(alpha));
+    painter.rect_stroke(rect, 5.0, Stroke::new(1.2, Color32::from_rgb(0x8a, 0x8d, 0x93).gamma_multiply(alpha)), egui::StrokeKind::Inside);
+    painter.galley(rect.min + vec2(7.0, 4.0), galley, Color32::WHITE.gamma_multiply(alpha));
+}
+
+/// Text in plain ASCII, as every font the pointer may draw with has it: typographic marks become their plain forms
+/// (` · ` a colon, `°` ` deg`, `×` `x`, `…` `...`, curly quotes straight ones), anything else past ASCII a `?`.
+fn ascii(text: &str) -> String {
+    let text = text.replace(" \u{b7} ", ": ");
+    let mut out = String::with_capacity(text.len());
+    for c in text.chars() {
+        match c {
+            _ if c.is_ascii() => out.push(c),
+            '\u{b0}' => out.push_str(" deg"),
+            '\u{d7}' => out.push('x'),
+            '\u{2026}' => out.push_str("..."),
+            '\u{2018}' | '\u{2019}' => out.push('\''),
+            '\u{201c}' | '\u{201d}' => out.push('"'),
+            '\u{2010}'..='\u{2015}' | '\u{2212}' => out.push('-'),
+            '\u{2192}' => out.push_str("->"),
+            '\u{2190}' => out.push_str("<-"),
+            '\u{b7}' | '\u{2022}' => out.push('-'),
+            '\u{a0}' => out.push(' '),
+            _ => out.push('?'),
+        }
+    }
+    out
 }
 
 impl egui::Plugin for Plugin {
@@ -1044,7 +1215,7 @@ impl egui::Plugin for Plugin {
         let changed = self
             .ran
             .as_ref()
-            .filter(|(ran, at)| (ran.after || now - at > SETTLE) && !ran.many())
+            .filter(|(ran, at)| (ran.after || now - at > SETTLE) && !ran.many() && !ran.work.looking)
             .and_then(|(ran, at)| Some((changed_place(&ran.work.changed, &ctx.content_rect())?, *at)));
         if self.act.is_none()
             && let Some((to, at)) = changed
@@ -1069,7 +1240,7 @@ impl egui::Plugin for Plugin {
         }
         let Some(pos) = self.pos else { return };
         self.paint(&ctx, now, pos);
-        let busy = self.act.is_some() || self.run.is_some() || !self.ripples.is_empty() || self.settling;
+        let busy = self.act.is_some() || self.run.is_some() || !self.ripples.is_empty() || self.settling || self.keys.is_some();
         if busy {
             ctx.request_repaint();
         } else if let Some((_, at)) = &self.ran {
@@ -1430,3 +1601,21 @@ const DROP: &[(bool, &[(f32, f32)])] = &[(
         (-1.44, 1.98),
     ],
 )];
+
+#[cfg(test)]
+mod tests {
+    use super::ascii;
+
+    #[test]
+    fn captions_come_out_in_plain_ascii() {
+        for said in ["Rotate 15\u{b0}", "Table 3 \u{d7} 4", "Type \u{201c}Hello\u{201d}\u{2026}", "Add fill \u{b7} Steel", "Gr\u{fc}n \u{2192} Blau"]
+        {
+            let plain = ascii(said);
+            assert!(plain.is_ascii(), "{plain}");
+            // Every word of plain ASCII it had is still there
+            for word in said.split(' ').filter(|word| word.is_ascii() && !word.is_empty()) {
+                assert!(plain.contains(word), "{plain} lost {word}");
+            }
+        }
+    }
+}
