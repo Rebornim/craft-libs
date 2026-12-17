@@ -174,7 +174,13 @@ impl Waiting {
     }
 
     pub(crate) fn done(&self) {
-        let _ = self.0.fetch_update(Ordering::AcqRel, Ordering::Acquire, |n| n.checked_sub(1));
+        let mut n = self.0.load(Ordering::Acquire);
+        while n > 0 {
+            match self.0.compare_exchange_weak(n, n - 1, Ordering::AcqRel, Ordering::Acquire) {
+                Ok(_) => break,
+                Err(now) => n = now,
+            }
+        }
     }
 
     fn now(&self) -> usize {
@@ -296,6 +302,9 @@ impl Run {
     }
 }
 
+/// The answers that arrived since the last frame: which request, and its error.
+type Answers = Arc<Mutex<Vec<(usize, Option<String>)>>>;
+
 /// The pointer's state, kept and drawn by the window's context.
 #[derive(Default)]
 struct Plugin {
@@ -329,7 +338,7 @@ struct Plugin {
     /// An eased value is still on its way.
     settling: bool,
     /// The answers that arrived since the last frame: which request, and its error.
-    answers: Arc<Mutex<Vec<(usize, Option<String>)>>>,
+    answers: Answers,
     failed: Option<(String, f64)>,
     /// A click's ripple: where, when and how big.
     ripples: Vec<(Pos2, f64, f32)>,
@@ -421,18 +430,18 @@ pub fn aim(ctx: &Context, work: impl FnOnce(&str, &Value, bool) -> Option<Work>)
 /// Notes where the window drew a place of its own this pass (a row, a picker, a field), by `key`, for [`noted`].
 pub fn note(ctx: &Context, key: impl std::hash::Hash + std::fmt::Debug, rect: Rect) {
     let pass = ctx.cumulative_pass_nr();
-    ctx.data_mut(|data| data.insert_temp(Id::new(("craft agent pointer place", key)), (rect, pass)));
+    ctx.data_mut(|data| data.insert_temp(Id::unique(("craft agent pointer place", key)), (rect, pass)));
 }
 
 /// Takes back a place noted with [`note`]: the window no longer shows it.
 pub fn forget(ctx: &Context, key: impl std::hash::Hash + std::fmt::Debug) {
-    ctx.data_mut(|data| data.remove::<(Rect, u64)>(Id::new(("craft agent pointer place", key))));
+    ctx.data_mut(|data| data.remove::<(Rect, u64)>(Id::unique(("craft agent pointer place", key))));
 }
 
 /// Where the window drew the place noted as `key` this pass or just before; none once it is gone, never where it was.
 pub fn noted(ctx: &Context, key: impl std::hash::Hash + std::fmt::Debug) -> Option<Rect> {
     let pass = ctx.cumulative_pass_nr();
-    ctx.data(|data| data.get_temp::<(Rect, u64)>(Id::new(("craft agent pointer place", key))))
+    ctx.data(|data| data.get_temp::<(Rect, u64)>(Id::unique(("craft agent pointer place", key))))
         .filter(|(rect, at)| pass.saturating_sub(*at) <= NOTED && rect.is_finite())
         .map(|(rect, _)| rect)
 }
@@ -880,8 +889,7 @@ impl Plugin {
             act.plan(now, share, last_button);
         }
         let ripple = if act.skip_button { 0.6 } else { 1.0 };
-        loop {
-            let Some((leg, _)) = act.legs.get(act.leg).cloned() else { break };
+        while let Some((leg, _)) = act.legs.get(act.leg).cloned() {
             let time = act.leg_time();
             let t = ((now - act.leg_began) / time.max(1e-6)).min(1.0);
             match &leg {
@@ -1151,11 +1159,16 @@ impl Plugin {
         if let Some(act) = named {
             tag(&painter, below, &act.label(), CHIP, Color32::WHITE, alpha, size);
         }
+    }
+
+    /// The keys of the command beside the pointer, until their time is up.
+    fn paint_keys(&mut self, ctx: &Context, now: f64, pos: Pos2) {
         if self.keys.as_ref().is_some_and(|(_, until)| now > *until) {
             self.keys = None;
         }
         if let Some((keys, _)) = &self.keys {
-            keycap(&painter, pos, keys, alpha);
+            let painter = ctx.layer_painter(LayerId::new(Order::Debug, Id::unique("craft_agent_pointer")));
+            keycap(&painter, pos, keys, (1.0 - self.near) * (1.0 - self.behind));
         }
     }
 }
@@ -1240,6 +1253,7 @@ impl egui::Plugin for Plugin {
         }
         let Some(pos) = self.pos else { return };
         self.paint(&ctx, now, pos);
+        self.paint_keys(&ctx, now, pos);
         let busy = self.act.is_some() || self.run.is_some() || !self.ripples.is_empty() || self.settling || self.keys.is_some();
         if busy {
             ctx.request_repaint();
@@ -1604,9 +1618,11 @@ const DROP: &[(bool, &[(f32, f32)])] = &[(
 
 #[cfg(test)]
 mod tests {
+    use craft_ui::testing::trial;
+
     use super::ascii;
 
-    #[test]
+    #[trial]
     fn captions_come_out_in_plain_ascii() {
         for said in ["Rotate 15\u{b0}", "Table 3 \u{d7} 4", "Type \u{201c}Hello\u{201d}\u{2026}", "Add fill \u{b7} Steel", "Gr\u{fc}n \u{2192} Blau"]
         {
