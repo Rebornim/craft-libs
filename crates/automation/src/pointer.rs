@@ -41,6 +41,8 @@ const TRACE: f64 = 0.45;
 const TRACE_LONG: f32 = 2.2;
 /// How long the plan waits for a control that is not drawn yet, such as the buttons of a tab just opened.
 const SETTLE: f64 = 0.12;
+/// The most the plan waits while the app brings the work into view, such as a list scrolling to a row.
+const COMING: f64 = 1.0;
 const RIPPLE: f64 = 0.6;
 /// How long the action's name and its job's shape stay once it ran.
 const GLOW: f64 = 1.5;
@@ -121,6 +123,8 @@ pub struct Work {
     pub accent: Option<Color32>,
     /// Where nothing settles, such as a 3D or 2D view: the app's own picture shows the change there.
     pub still: Vec<Rect>,
+    /// The app is still bringing the work into view, such as a list scrolling to its row: the pointer waits a moment.
+    pub coming: bool,
 }
 
 /// The requests of one server the app has not taken yet.
@@ -196,6 +200,8 @@ struct Act {
     count: usize,
     /// The button was just clicked for the same command: the pointer leaves it out and goes quickly.
     skip_button: bool,
+    /// A later one of a run with no button of its own: the pointer hops to the work quickly.
+    quick: bool,
     /// The command's own button, clicked or left out, which a repeat of the command leaves out.
     button: Option<Rect>,
     work: Work,
@@ -326,6 +332,11 @@ pub fn now_at(ctx: &Context) -> (Option<Pos2>, Vec<Rect>) {
     ctx.with_plugin(|p: &mut Plugin| (p.pos, p.ran.as_ref().map(|(ran, _)| ran.work.changed.clone()).unwrap_or_default())).unwrap_or_default()
 }
 
+/// Which of a run of the same command the one being acted out is, from 1; 0 while none is.
+pub fn run_count(ctx: &Context) -> usize {
+    ctx.with_plugin(|p: &mut Plugin| p.act.as_ref().map_or(0, |act| act.count)).unwrap_or(0)
+}
+
 /// The selection box the pointer has drawn so far for the command it acts out, once it started one: the app selects
 /// the things the command names as the box takes them in.
 pub fn boxing(ctx: &Context) -> Option<Rect> {
@@ -412,6 +423,7 @@ pub(crate) fn ready(request: &ControlRequest) -> bool {
                 steps,
                 count,
                 skip_button: false,
+                quick: false,
                 button: None,
                 work: Work::default(),
                 places: Vec::new(),
@@ -688,7 +700,9 @@ impl Act {
             self.legs.push((Leg::Pause, CLICK));
         }
         let total: f64 = self.legs.iter().map(|(_, seconds)| seconds).sum();
-        let quick = if self.skip_button { QUICK } else { 1.0 };
+        // Later in a run with no button of its own: quick hops to the work
+        self.quick = self.count > FULL && !self.skip_button && self.button.is_none() && !self.places.is_empty();
+        let quick = if self.skip_button || self.quick { QUICK } else { 1.0 };
         self.speed = if total > 0.0 { (share / total).min(1.0) * quick } else { quick };
         self.leg_began = now;
         self.planned = true;
@@ -724,6 +738,9 @@ impl Plugin {
         // A tab the app opened for this command draws its buttons a frame later: wait for them, briefly
         let found = act.places.iter().filter(|place| !place.path.is_empty()).count();
         if !act.planned && found < act.work.stops.len().max(1) && now - act.leg_began < SETTLE {
+            return false;
+        }
+        if !act.planned && act.work.coming && now - act.leg_began < COMING {
             return false;
         }
         if !act.planned {
@@ -774,7 +791,7 @@ impl Plugin {
             boxes: act.places.iter().filter(|place| place.how == How::Box).count(),
             seconds: act.legs.iter().map(|(_, seconds)| seconds).sum::<f64>() * act.speed,
             count: act.count,
-            quick: act.skip_button,
+            quick: act.skip_button || act.quick,
         });
         self.cue = None;
         self.failed = None;
