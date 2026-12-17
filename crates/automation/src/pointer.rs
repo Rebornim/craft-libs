@@ -10,12 +10,13 @@
 //!
 //! Many things at once: a command that names many things boxes them, clicks its button once and stays on it while
 //! they change. A run of the same command is acted out in full twice, then quickly, with a ring that fills as each
-//! one lands and closes when the run ends. What changed settles into place: its own pixels, drawn again a little
-//! larger, ease down onto it and fade, nearest the pointer first. No frame is drawn round it.
+//! one lands and closes when the run ends. Once a command ran the pointer goes to what it changed; nothing is drawn
+//! over or round it.
 
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};
 
+use craft_ui::runtime::access::Role;
 use craft_ui::runtime::windows::WindowHost;
 use egui::emath::TSTransform;
 use egui::epaint::ClippedShape;
@@ -70,12 +71,6 @@ const LANDED: f64 = 2.0;
 /// The ring a command on many things makes as it lands on its button: how far it spreads and for how long.
 const RING: f32 = 40.0;
 const RING_TIME: f64 = 0.7;
-/// What changed settles into place: drawn this much larger, easing down over `CUE` seconds, each thing `STAGGER`
-/// after the one before.
-const CUE: f64 = 0.38;
-const CUE_GROW: f32 = 0.06;
-const CUE_STRENGTH: f32 = 0.85;
-const STAGGER: f64 = 0.045;
 /// A run's ring: its radius, and how long the run is quiet before it counts as ended and the ring closes.
 const RUN_RING: f32 = 17.0;
 const RUN_QUIET: f64 = 0.8;
@@ -108,7 +103,7 @@ pub struct Work {
     pub label: Option<String>,
     /// What the pointer does, in order. Empty: the button named by the command, when there is one.
     pub stops: Vec<Stop>,
-    /// What the command changed, which settles into place once it ran. More than one: the pointer stays on the
+    /// What the command changed: the pointer goes to it once it ran. More than one: the pointer stays on the
     /// command's button while they change.
     pub changed: Vec<Rect>,
     /// The true outlines of what changed, such as the corners of a rotated shape: a shape being moved carries its
@@ -122,8 +117,6 @@ pub struct Work {
     pub behind: bool,
     /// The app's accent colour.
     pub accent: Option<Color32>,
-    /// Where nothing settles, such as a 3D or 2D view: the app's own picture shows the change there.
-    pub still: Vec<Rect>,
     /// The app is still bringing the work into view, such as a list scrolling to its row: the pointer waits a moment.
     pub coming: bool,
 }
@@ -288,8 +281,6 @@ struct Plugin {
     settling: bool,
     /// The answers that arrived since the last frame: which request, and its error.
     answers: Arc<Mutex<Vec<(usize, Option<String>)>>>,
-    /// What the last command changed settles into place: since when, and from where it starts, nearest first.
-    cue: Option<(f64, Pos2)>,
     failed: Option<(String, f64)>,
     /// A click's ripple: where, when and how big.
     ripples: Vec<(Pos2, f64, f32)>,
@@ -419,6 +410,8 @@ pub(crate) fn ready(request: &ControlRequest) -> bool {
         if p.act.as_ref().is_none_or(|act| act.id != id) {
             let count = p.ran.as_ref().filter(|(ran, at)| ran.command == command && now - at < AGAIN).map_or(1, |(ran, _)| ran.count + 1);
             p.follow_run(&command, count, now);
+            // A command that finds nothing on screen still shows its name where the pointer is
+            let from = *p.pos.get_or_insert(centre);
             p.act = Some(Act {
                 id,
                 command,
@@ -434,7 +427,7 @@ pub(crate) fn ready(request: &ControlRequest) -> bool {
                 leg: 0,
                 leg_began: now,
                 speed: 1.0,
-                from: p.pos.unwrap_or(centre),
+                from,
                 planned: false,
                 boxed: None,
                 after: false,
@@ -514,18 +507,22 @@ fn names(command: &str, label: Option<&str>) -> Vec<String> {
     out
 }
 
-/// Where the window drew the clickable control with one of `wanted` as its name, the first name first.
-fn control(host: &WindowHost, wanted: &[String]) -> Option<Rect> {
+/// Where the window drew the clickable control with one of `wanted` as its name, the first name first. A name the
+/// app gave on purpose that a tab and a button share (a Home tab and a toolbar's Home) is the tab.
+fn control(host: &WindowHost, wanted: &[String], given: bool) -> Option<Rect> {
     let tree = host.access_tree_view(ViewportId::ROOT)?;
     let screen = host.context().content_rect();
-    let controls: Vec<(String, Rect)> = tree
+    let controls: Vec<(String, Rect, bool)> = tree
         .keys()
         .into_iter()
         .filter(|key| tree.declares_key(*key, craft_ui::runtime::egui::access::Declared::Click))
-        .filter_map(|key| Some((plain(tree.name_of(key)?), tree.bounds_of(key)?)))
-        .filter(|(_, rect)| rect.is_finite() && rect.is_positive() && screen.contains(rect.center()))
+        .filter_map(|key| Some((plain(tree.name_of(key)?), tree.bounds_of(key)?, tree.role_of(key) == Some(Role::TAB))))
+        .filter(|(_, rect, _)| rect.is_finite() && rect.is_positive() && screen.contains(rect.center()))
         .collect();
-    wanted.iter().find_map(|name| controls.iter().find(|(found, _)| found == name).map(|(_, rect)| *rect))
+    wanted.iter().find_map(|name| {
+        let found: Vec<&(String, Rect, bool)> = controls.iter().filter(|(found, ..)| found == name).collect();
+        found.iter().find(|(.., tab)| given && *tab).or(found.first()).map(|(_, rect, _)| *rect)
+    })
 }
 
 /// Whether the window still draws a clickable control where `button` was.
@@ -660,11 +657,12 @@ impl Act {
             .iter()
             .filter_map(|stop| match stop {
                 Stop::Control(name) => {
-                    let wanted = if name.is_empty() { names(&self.command, self.work.label.as_deref()) } else { vec![plain(name)] };
+                    let given = !name.is_empty();
+                    let wanted = if given { vec![plain(name)] } else { names(&self.command, self.work.label.as_deref()) };
                     // A button the command names but the window does not show yet (one that comes on with a selection the
                     // pointer is making) keeps its place in the order, to be found on the way
                     let waiting = (!finds_itself).then(|| Place { path: Vec::new(), button: None, how: How::Click });
-                    control(host, &wanted).map(|rect| Place { path: vec![rect.center()], button: Some(rect), how: How::Click }).or(waiting)
+                    control(host, &wanted, given).map(|rect| Place { path: vec![rect.center()], button: Some(rect), how: How::Click }).or(waiting)
                 }
                 Stop::Click(at) => Some(Place { path: vec![*at], button: None, how: How::Click }),
                 Stop::Hop(at) => Some(Place { path: vec![*at], button: None, how: How::Hop }),
@@ -807,7 +805,6 @@ impl Plugin {
             count: act.count,
             quick: act.skip_button || act.quick,
         });
-        self.cue = None;
         self.failed = None;
         self.ran = self.act.take().map(|act| (act, now));
         self.left = self.pos;
@@ -838,7 +835,6 @@ impl Plugin {
             match error {
                 Some(error) => self.failed = Some((error, now)),
                 None => {
-                    self.cue = Some((now, self.pos.unwrap_or_default()));
                     self.landed = (steps > 1 || on_button).then_some((steps, now, self.pos.unwrap_or_default()));
                     self.landed_on = if on_button { ran.places.last().and_then(|place| place.button) } else { None };
                 }
@@ -907,10 +903,9 @@ impl Plugin {
                 (self.landed, self.landed_on) = (None, None);
             }
         }
-        // What the window painted, before the pointer paints anything: what settles and a lit button's words
+        // What the window painted, before the pointer paints anything: a lit button's words
         let lighting = self.lit.is_some() || matches!(place, Some((Leg::Click(_), Place { button: Some(_), .. })));
-        let painted = (self.cue.is_some() || lighting).then(|| snapshot(ctx));
-        self.paint_cue(painted.as_deref().unwrap_or_default(), &painter, now);
+        let painted = lighting.then(|| snapshot(ctx));
         // A button it clicks lights up and stays lit a moment, its own label still readable on it
         if let Some((Leg::Click(_), Place { button: Some(button), .. })) = place {
             self.lit = Some((*button, now + LIT));
@@ -1030,57 +1025,6 @@ impl Plugin {
             tag(&painter, below, &act.label(), CHIP, Color32::WHITE, alpha, size);
         }
     }
-
-    /// What the last command changed settles into place: each thing's own pixels, drawn again a little larger,
-    /// ease down onto it and fade, the one nearest where the pointer was first. Nothing is drawn round it.
-    fn paint_cue(&mut self, painted: &[ClippedShape], painter: &egui::Painter, now: f64) {
-        let (Some((at, from)), Some((ran, _))) = (self.cue, &self.ran) else { return };
-        let still = &ran.work.still;
-        let mut things: Vec<Rect> = ran
-            .work
-            .changed
-            .iter()
-            .copied()
-            .filter(|rect| rect.is_finite() && rect.is_positive() && !still.iter().any(|view| view.contains(rect.center())))
-            .collect();
-        things.sort_by(|a, b| a.center().distance(from).total_cmp(&b.center().distance(from)));
-        if now - at > CUE + STAGGER * things.len() as f64 {
-            self.cue = None;
-            return;
-        }
-        let moving: Vec<(Rect, f32)> = things
-            .iter()
-            .enumerate()
-            .filter_map(|(i, rect)| {
-                let t = (now - at - STAGGER * i as f64) / CUE;
-                (t > 0.0 && t < 1.0).then(|| (*rect, ease(t)))
-            })
-            .collect();
-        if moving.is_empty() {
-            return;
-        }
-        let whole = moving.iter().fold(Rect::NOTHING, |all, (rect, _)| all.union(*rect));
-        let pixels = copies(painted, whole, |_| true);
-        for (rect, eased) in moving {
-            let grown = 1.0 + CUE_GROW * (1.0 - eased);
-            let strength = CUE_STRENGTH * (1.0 - eased);
-            let centre = rect.center().to_vec2();
-            let larger = TSTransform::new(centre * (1.0 - grown), grown);
-            // Faded one by one, every layer under the thing would show through it. What lies under it whole is its
-            // backdrop, not the thing: leave that out, but for a picture it sits in (a slide's), drawn as its bottom
-            let there: Vec<&ClippedShape> =
-                pixels.iter().filter(|copy| copy.clip_rect.intersects(rect) && copy.shape.visual_bounding_rect().intersects(rect)).collect();
-            let under = there.iter().take_while(|copy| backdrop(copy, rect)).count();
-            let picture = |copy: &&ClippedShape| matches!(&copy.shape, Shape::Mesh(mesh) if mesh.texture_id != egui::TextureId::default());
-            let from = there[..under].iter().rposition(picture).unwrap_or(under);
-            for copy in &there[from..] {
-                let mut shape = copy.shape.clone();
-                shape.transform(larger);
-                fade(&mut shape, strength);
-                painter.with_clip_rect(larger.mul_rect(copy.clip_rect.intersect(rect))).add(shape);
-            }
-        }
-    }
 }
 
 impl egui::Plugin for Plugin {
@@ -1125,7 +1069,7 @@ impl egui::Plugin for Plugin {
         }
         let Some(pos) = self.pos else { return };
         self.paint(&ctx, now, pos);
-        let busy = self.act.is_some() || self.run.is_some() || self.cue.is_some() || !self.ripples.is_empty() || self.settling;
+        let busy = self.act.is_some() || self.run.is_some() || !self.ripples.is_empty() || self.settling;
         if busy {
             ctx.request_repaint();
         } else if let Some((_, at)) = &self.ran {
@@ -1211,23 +1155,6 @@ fn flatten(clip: Rect, shape: &Shape, transform: TSTransform, within: Rect, keep
                 out.push(ClippedShape::new(clip, shape));
             }
         }
-    }
-}
-
-/// Whether `copy` lies under the whole of `rect`: something the thing sits on, not the thing.
-fn backdrop(copy: &ClippedShape, rect: Rect) -> bool {
-    copy.clip_rect.contains_rect(rect) && copy.shape.visual_bounding_rect().contains_rect(rect)
-}
-
-/// Makes `shape` see-through by `strength` (1 keeps it as it is).
-fn fade(shape: &mut Shape, strength: f32) {
-    match shape {
-        Shape::Vec(shapes) => shapes.iter_mut().for_each(|shape| fade(shape, strength)),
-        Shape::Text(text) => {
-            text.opacity_factor *= strength;
-            text.fallback_color = text.fallback_color.gamma_multiply(strength);
-        }
-        shape => egui::epaint::shape_transform::adjust_colors(shape, move |colour| *colour = colour.gamma_multiply(strength)),
     }
 }
 
