@@ -114,6 +114,9 @@ pub enum Stop {
     /// The place the command works on is not on screen: the pointer stays where it is, presses nothing and counts it
     /// in [`Played::missed`], never going to another place instead. The text says what was looked for.
     Missing(String),
+    /// A place an earlier stop brings on screen, such as a row under a disclosure the pointer opens: clicked once the
+    /// app names it on the way (the same stop, now a click), counted in [`Played::missed`] if it never shows.
+    Later(String),
 }
 
 /// Where a command works on screen now. [`aim`] asks again every frame, so a place on a model or in a scrolled page
@@ -788,6 +791,7 @@ impl Act {
                 Stop::Drag(path) => Some(Place { missed: None, path: path.clone(), button: None, how: How::Drag }),
                 Stop::Box(from, to) => Some(Place { missed: None, path: vec![*from, *to], button: None, how: How::Box }),
                 Stop::Stay => Some(Place { missed: None, path: Vec::new(), button: None, how: How::Stay }),
+                Stop::Later(what) => Some(Place { missed: Some(what.clone()), path: Vec::new(), button: None, how: How::Click }),
                 Stop::Missing(what) => {
                     missed.push(if what.is_empty() { "its place".to_owned() } else { what.clone() });
                     Some(Place { missed: None, path: Vec::new(), button: None, how: How::Stay })
