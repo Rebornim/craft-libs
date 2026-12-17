@@ -1228,13 +1228,18 @@ fn said(error: &str) -> &str {
     error.strip_prefix('`').and_then(|rest| rest.split_once("`: ")).map_or(error, |(_, why)| why)
 }
 
+/// A refusal's first line, whole up to `REFUSAL` characters: it says what failed
 fn clip(text: &str) -> String {
-    let mut line: String = text.lines().next().unwrap_or("").chars().take(60).collect();
-    if line.len() < text.len() {
-        line.push('…');
+    let first = text.lines().next().unwrap_or("");
+    let mut line: String = first.chars().take(REFUSAL).collect();
+    if line.len() < text.trim_end().len() {
+        line.push_str("...");
     }
     line
 }
+
+/// The most of a refusal shown beside the pointer, in characters
+const REFUSAL: usize = 140;
 
 /// Black or white, whichever reads on `on`.
 fn ink(on: Color32) -> Color32 {
