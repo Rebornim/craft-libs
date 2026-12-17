@@ -265,6 +265,8 @@ struct Plugin {
     left: Option<Pos2>,
     /// A command on many things, or a batch, that just landed: how many commands it ran, when and where, for its ring.
     landed: Option<(usize, f64, Pos2)>,
+    /// The button its ring landed on, when it landed on one.
+    landed_on: Option<Rect>,
     /// A run of the same command, for its ring.
     run: Option<Run>,
     /// The time of the last frame drawn, for the eased values below.
@@ -523,6 +525,16 @@ fn control(host: &WindowHost, wanted: &[String]) -> Option<Rect> {
         .filter(|(_, rect)| rect.is_finite() && rect.is_positive() && screen.contains(rect.center()))
         .collect();
     wanted.iter().find_map(|name| controls.iter().find(|(found, _)| found == name).map(|(_, rect)| *rect))
+}
+
+/// Whether the window still draws a clickable control where `button` was.
+fn still_shown(host: &WindowHost, button: Rect) -> bool {
+    let Some(tree) = host.access_tree_view(ViewportId::ROOT) else { return true };
+    tree.keys()
+        .into_iter()
+        .filter(|key| tree.declares_key(*key, craft_ui::runtime::egui::access::Declared::Click))
+        .filter_map(|key| tree.bounds_of(key))
+        .any(|rect| (rect.min - button.min).length() < 2.0 && (rect.max - button.max).length() < 2.0)
 }
 
 /// A glide: smooth start and stop, slowing into a soft landing.
@@ -827,6 +839,7 @@ impl Plugin {
                 None => {
                     self.cue = Some((now, self.pos.unwrap_or_default()));
                     self.landed = (steps > 1 || on_button).then_some((steps, now, self.pos.unwrap_or_default()));
+                    self.landed_on = if on_button { ran.places.last().and_then(|place| place.button) } else { None };
                 }
             }
         }
@@ -836,7 +849,7 @@ impl Plugin {
             self.failed = None;
         }
         if self.landed.is_some_and(|(_, at, _)| now - at > LANDED) {
-            self.landed = None;
+            (self.landed, self.landed_on) = (None, None);
         }
         // A run ends once it has been quiet a moment: its ring closes
         let idle = self.act.is_none();
@@ -883,6 +896,16 @@ impl Plugin {
         let alpha = (1.0 - self.near) * (1.0 - self.behind);
         let colour = if self.failed.is_some() { FAILURE } else { accent };
 
+        // A button that is gone (a menu that closed) takes its light and its landing ring with it
+        if self.lit.is_some() || self.landed_on.is_some() {
+            let host = WindowHost::of(ctx);
+            if self.lit.is_some_and(|(button, _)| !still_shown(&host, button)) {
+                self.lit = None;
+            }
+            if self.landed_on.is_some_and(|button| !still_shown(&host, button)) {
+                (self.landed, self.landed_on) = (None, None);
+            }
+        }
         // What the window painted, before the pointer paints anything: what settles and a lit button's words
         let lighting = self.lit.is_some() || matches!(place, Some((Leg::Click(_), Place { button: Some(_), .. })));
         let painted = (self.cue.is_some() || lighting).then(|| snapshot(ctx));
