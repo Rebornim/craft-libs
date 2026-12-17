@@ -200,7 +200,7 @@ struct Act {
     count: usize,
     /// The button was just clicked for the same command: the pointer leaves it out and goes quickly.
     skip_button: bool,
-    /// A later one of a run with no button of its own: the pointer hops to the work quickly.
+    /// A later one of a run with no button of its own: the app hops straight to the work.
     quick: bool,
     /// The command's own button, clicked or left out, which a repeat of the command leaves out.
     button: Option<Rect>,
@@ -700,9 +700,10 @@ impl Act {
             self.legs.push((Leg::Pause, CLICK));
         }
         let total: f64 = self.legs.iter().map(|(_, seconds)| seconds).sum();
-        // Later in a run with no button of its own: quick hops to the work
+        // Later in a run with no button of its own: the app hops straight to the work
         self.quick = self.count > FULL && !self.skip_button && self.button.is_none() && !self.places.is_empty();
-        let quick = if self.skip_button || self.quick { QUICK } else { 1.0 };
+        // A hop goes at a glide's own pace: only a run that leaves out its button goes faster
+        let quick = if self.skip_button { QUICK } else { 1.0 };
         self.speed = if total > 0.0 { (share / total).min(1.0) * quick } else { quick };
         self.leg_began = now;
         self.planned = true;
