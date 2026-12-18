@@ -16,10 +16,11 @@
 //! What every app gets the same way: the command is held until the pointer has landed; a place the app cannot find
 //! is [`Stop::Missing`], where the pointer stays put (never a stand-in place) and [`Played::missed`] counts it; a
 //! question that changes nothing is [`Work::looking`], where the pointer does not move; the keys of a shortcut are
-//! [`Work::keys`], drawn as a key beside the pointer; the caption is the one said before the command ran, in plain
-//! ASCII. Where the app drew its own places is noted with [`note`] and found again with [`noted`]. A control the app
-//! found itself, such as a menu item, is [`Stop::Press`] and lights up as it is clicked; the command runs on the last
-//! click, so the app closes a menu it opened when the command has run, not before.
+//! [`Work::keys`], drawn as a key beside the pointer; no words are drawn under it but its name (`Agent`, or `Error`
+//! when the command failed): what it does is seen in the window itself. Where the app drew its own places is noted
+//! with [`note`] and found again with [`noted`]. A control the app found itself, such as a menu item, is
+//! [`Stop::Press`] and lights up as it is clicked; the command runs on the last click, so the app closes a menu it
+//! opened when the command has run, not before.
 
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};
@@ -355,6 +356,9 @@ struct Plugin {
     accent: Option<Color32>,
     /// What the pointer did, for the check every app runs.
     log: Vec<Played>,
+    /// The app holds the show where it is ([`pause`]), and the time of the show's last step.
+    paused: bool,
+    stepped: Option<f64>,
 }
 
 /// One command the pointer acted out, for tests.
@@ -406,6 +410,17 @@ pub fn run_count(ctx: &Context) -> usize {
 /// the things the command names as the box takes them in.
 pub fn boxing(ctx: &Context) -> Option<Rect> {
     ctx.with_plugin(|p: &mut Plugin| p.act.as_ref().and_then(|act| act.boxed)).flatten()
+}
+
+/// The request being acted out now, before it runs: its id (one per request), its command and its parameters.
+pub fn acting(ctx: &Context) -> Option<(usize, String, Value)> {
+    ctx.with_plugin(|p: &mut Plugin| p.act.as_ref().map(|act| (act.id, act.command.clone(), act.params.clone()))).flatten()
+}
+
+/// Holds the show where it is until the pointer's next step: the time since its last step does not count. An app calls
+/// it while it still works a step the pointer stands on, such as typing into a field the pointer clicked.
+pub fn pause(ctx: &Context) {
+    ctx.with_plugin(|p: &mut Plugin| p.paused = true);
 }
 
 /// Says where the command being acted out, or the one that ran last, works on screen: `work` gets its id, its
@@ -885,6 +900,14 @@ impl Plugin {
     /// Moves the show on to `now`; true once the command may run.
     fn step(&mut self, host: &WindowHost, now: f64, share: f64) -> bool {
         let Some(act) = self.act.as_mut() else { return true };
+        // Held by the app since the last step: the show takes up where it was
+        let last = self.stepped.replace(now);
+        if std::mem::take(&mut self.paused)
+            && act.planned
+            && let Some(last) = last
+        {
+            act.leg_began += (now - last).max(0.0);
+        }
         act.place(host);
         // A tab the app opened for this command draws its buttons a frame later: wait for them, briefly
         let found = act.places.iter().filter(|place| !place.path.is_empty() || place.how == How::Stay).count();
@@ -1016,7 +1039,8 @@ impl Plugin {
         let place = place.as_ref().map(|(leg, place)| (leg, place));
 
         // The eased values, as the demo has them: each moves smoothly towards its target
-        let mouse = ctx.pointer_hover_pos().map(|at| at.distance(pos + vec2(8.0, 14.0)));
+        // The window's pointer standing on the agent's is the agent's own input (a click or a drag it makes), not a person
+        let mouse = ctx.pointer_hover_pos().filter(|at| at.distance(pos) > 2.0).map(|at| at.distance(pos + vec2(8.0, 14.0)));
         let near = match mouse {
             Some(distance) if distance < NEAR => 1.0 - (0.15 + 0.35 * distance / NEAR),
             _ => 0.0,
@@ -1117,8 +1141,9 @@ impl Plugin {
         if let Some((closed, fade)) = run_alpha {
             check(&painter, pos, size, ((now - closed) / 0.2).clamp(0.0, 1.0) as f32, accent, fade * alpha);
         }
+        // Only the pointer's name shows: what it does is seen in the window, never said in words under it
         let name = match (&self.failed, self.landed) {
-            (Some((error, _)), _) => format!("! {}", clip(&ascii(said(error)))),
+            (Some(_), _) => "Error".to_owned(),
             (None, Some((steps, ..))) if act.is_none() && steps > 1 => format!("{steps} done"),
             _ => "Agent".to_owned(),
         };
@@ -1129,12 +1154,7 @@ impl Plugin {
         if at.y + stack + 4.0 > ctx.content_rect().bottom() {
             at.y = pos.y - stack - 6.0;
         }
-        let below = tag(&painter, at, &name, colour, ink(colour), alpha, size);
-        // The action's name stays a moment after it ran
-        let named = act.or(self.ran.as_ref().filter(|(_, at)| now - at < GLOW).map(|(ran, _)| ran));
-        if let Some(act) = named {
-            tag(&painter, below, &act.label(), CHIP, Color32::WHITE, alpha, size);
-        }
+        tag(&painter, at, &name, colour, ink(colour), alpha, size);
     }
 
     /// The button it clicks, lit up a moment with its own words still readable on it; a button that is gone (a menu
@@ -1422,24 +1442,6 @@ fn check(painter: &egui::Painter, at: Pos2, size: f32, k: f32, accent: Color32, 
         painter.add(Shape::line(line.clone(), stroke));
     }
 }
-
-/// An error without the command's id in front: `` `layer.remove`: no layer 9 `` reads `no layer 9`.
-fn said(error: &str) -> &str {
-    error.strip_prefix('`').and_then(|rest| rest.split_once("`: ")).map_or(error, |(_, why)| why)
-}
-
-/// A refusal's first line, whole up to `REFUSAL` characters: it says what failed
-fn clip(text: &str) -> String {
-    let first = text.lines().next().unwrap_or("");
-    let mut line: String = first.chars().take(REFUSAL).collect();
-    if line.len() < text.trim_end().len() {
-        line.push_str("...");
-    }
-    line
-}
-
-/// The most of a refusal shown beside the pointer, in characters
-const REFUSAL: usize = 140;
 
 /// Black or white, whichever reads on `on`.
 fn ink(on: Color32) -> Color32 {
