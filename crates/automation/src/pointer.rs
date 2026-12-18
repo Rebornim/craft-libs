@@ -149,6 +149,8 @@ pub struct Work {
     /// The keys of the command's shortcut, or a key held with its click, drawn as a key beside the pointer while the
     /// command is acted out and a moment after.
     pub keys: Option<Keys>,
+    /// Every stop is a real step the app makes through its window: a run of the same command keeps them all.
+    pub whole: bool,
 }
 
 /// Keys the pointer shows beside it, in plain ASCII (`Ctrl+D`, `R + click`), and how long they stay once the command
@@ -841,6 +843,7 @@ impl Act {
         self.button = self.places.first().and_then(|place| place.button);
         // Later in a run of the same command: its button was just clicked, so the pointer goes straight to the work
         if self.count > FULL
+            && !self.work.whole
             && let Some(last) = last_button
             && self.button == Some(last)
         {
@@ -866,7 +869,7 @@ impl Act {
         }
         let total: f64 = self.legs.iter().map(|(_, seconds)| seconds).sum();
         // Later in a run with no button of its own: the app hops straight to the work
-        self.quick = self.count > FULL && !self.skip_button && self.button.is_none() && !self.places.is_empty();
+        self.quick = self.count > FULL && !self.work.whole && !self.skip_button && self.button.is_none() && !self.places.is_empty();
         // A hop goes at a glide's own pace: only a run that leaves out its button goes faster
         let quick = if self.skip_button { QUICK } else { 1.0 };
         self.speed = if total > 0.0 { (share / total).min(1.0) * quick } else { quick };
