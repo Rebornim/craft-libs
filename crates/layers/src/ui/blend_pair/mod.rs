@@ -195,7 +195,7 @@ impl Component for BlendPair {
     type Output = BlendPairOutput;
 
     fn style(cx: &StyleCx<'_>, _: BlendPairStyleKey) -> BlendPairStyle {
-        BlendPairStyle { metrics: Metrics::new(), gap: cx.tokens.space.gap.row }
+        BlendPairStyle { metrics: Metrics::new(), gap: if cx.env::<craft_ui::list::RowDress>() == craft_ui::list::RowDress::Soft { -5.0 } else { cx.tokens.space.gap.row } }
     }
 
     fn sense(&self) -> Sense {
@@ -275,7 +275,7 @@ impl Component for BlendPair {
                 let mode_width = select.x.min(rect.width());
                 // The host can give the pair less than its ideal height. Lose the gap first, then share the
                 // remaining height so neither control takes input from the neighbouring row.
-                let gap = gap.min((rect.height() - select.y - field.y).max(0.0));
+                let gap = if gap < 0.0 { gap } else { gap.min((rect.height() - select.y - field.y).max(0.0)) };
                 let line = (rect.height() - gap) * 0.5;
                 let mode_height = select.y.min(line);
                 let field_height = field.y.min(line);

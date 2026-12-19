@@ -124,7 +124,7 @@ impl<'a, K: Clone + Eq + Hash + Debug + Send + Sync + 'static> JumpTabs<'a, K> {
             // Panel tabs: a section cannot be closed. Titled tabs shrink to their first letters, then leave the row for
             // the overflow menu, the lit tab keeping its width; icon-only tabs keep a tab for every section in any room
             // their squares fit.
-            let strip = TabStrip::new(body.label()).kind(TabKind::Panel);
+            let strip = TabStrip::new(body.label()).kind(TabKind::Panel).panel_look(if crate::runtime::env::Env::of(ui).get::<crate::buttons::ActiveLook>() == crate::buttons::ActiveLook::Tint { crate::tabs::PanelTabLook::Standing } else { crate::tabs::PanelTabLook::Plain });
             let strip = match lit.clone() {
                 Some(key) => strip.shown(key),
                 None => strip,

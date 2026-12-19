@@ -118,6 +118,8 @@ fn label_roles(key: &TabStyleKey, strong: bool, title_width: super::TabTitleWidt
         key.text_role.unwrap_or(if key.large || semibold_text { TypeRole::BodyStrong } else { TypeRole::Body })
     } else if key.large {
         TypeRole::Body
+    } else if key.kind == TabKind::Panel && key.panel_look == PanelTabLook::Standing {
+        TypeRole::BodyStrong
     } else if key.kind == TabKind::Panel && key.panel_look == PanelTabLook::PillCaption {
         TypeRole::SectionCaption
     } else if strong && title_width == super::TabTitleWidth::Condensed {
@@ -127,7 +129,7 @@ fn label_roles(key: &TabStyleKey, strong: bool, title_width: super::TabTitleWidt
     };
     // A ribbon tab, and a semibold-shown text tab without its own role, rest in the regular weight but measure at the
     // semibold one, so showing a tab does not move its neighbours.
-    let idle_role = if ribbon || (semibold_text && key.text_role.is_none()) { TypeRole::Body } else { role };
+    let idle_role = if ribbon || (key.kind == TabKind::Panel && key.panel_look == PanelTabLook::Standing) || (semibold_text && key.text_role.is_none()) { TypeRole::Body } else { role };
     (role, idle_role)
 }
 
@@ -612,9 +614,10 @@ impl Component for Tab<'_> {
             }
         });
         let fill = if pill.is_some() { Stateful::new(c(clear)) } else { fill };
+        let standing = key.kind == TabKind::Panel && key.panel_look == PanelTabLook::Standing;
         let surface = if ribbon || filled {
             SurfaceLook::new(fill).radius(UiTokens::corner(tokens.shape.radius.sm))
-        } else if shrinking {
+        } else if shrinking || standing {
             // Rounded at the top only: the tab stands on the bar under it.
             let round = UiTokens::corner(tokens.shape.radius.control);
             SurfaceLook::new(fill).radius(egui::CornerRadius { sw: 0, se: 0, ..round })

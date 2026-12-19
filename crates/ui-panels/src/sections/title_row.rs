@@ -59,6 +59,8 @@ pub enum HeaderStrength {
     Plain,
     /// A property sheet's group heading: emphasised body text in capitals, with no rule and no band.
     Capitals,
+    /// [`Capitals`](Self::Capitals) in the muted ink: a group that does not apply now.
+    CapitalsQuiet,
 }
 
 impl HeaderStrength {
@@ -71,6 +73,7 @@ impl HeaderStrength {
                 | HeaderStrength::Band
                 | HeaderStrength::Sheet
                 | HeaderStrength::Capitals
+                | HeaderStrength::CapitalsQuiet
                 | HeaderStrength::Plain
         )
     }
@@ -648,7 +651,7 @@ impl Component for TitleRow<'_> {
 
     fn style(cx: &StyleCx<'_>, key: TitleRowStyleKey) -> TitleRowStyle {
         let text = &cx.tokens.color.text;
-        let text_row = !key.strength.ruled() && !matches!(key.strength, HeaderStrength::Band | HeaderStrength::Sheet | HeaderStrength::Capitals | HeaderStrength::Plain) && cx.env::<QuietTitleRow>() == QuietTitleRow::Text;
+        let text_row = !key.strength.ruled() && !matches!(key.strength, HeaderStrength::Band | HeaderStrength::Sheet | HeaderStrength::Capitals | HeaderStrength::CapitalsQuiet | HeaderStrength::Plain) && cx.env::<QuietTitleRow>() == QuietTitleRow::Text;
         let quiet = if text_row { cx.tokens.size.row.text } else { cx.control().height };
         let rows = cx.env::<SectionHeaderLook>() == SectionHeaderLook::Row;
         let row_look = key.strength == HeaderStrength::Section && rows;
@@ -664,6 +667,7 @@ impl Component for TitleRow<'_> {
             HeaderStrength::Quiet => (quiet, TypeRole::Caption, text.muted),
             HeaderStrength::Bar => (cx.tokens.size.row.text, TypeRole::Label, text.normal),
             HeaderStrength::Overline => (quiet, TypeRole::Caption, text.faint),
+            HeaderStrength::CapitalsQuiet => (cx.tokens.size.panel_header, TypeRole::BodyStrong, text.muted),
             HeaderStrength::Sheet | HeaderStrength::Capitals => (cx.tokens.size.panel_header, TypeRole::BodyStrong, text.normal),
             HeaderStrength::Plain => (cx.control().height, TypeRole::Label, text.normal),
             HeaderStrength::Band => (cx.tokens.size.control.sm, TypeRole::Caption, text.normal),
@@ -926,7 +930,7 @@ impl Component for TitleRow<'_> {
             ui.draw().icon(rect, icon);
         }
         let capitals =
-            matches!(self.strength, HeaderStrength::Overline | HeaderStrength::Band | HeaderStrength::Capitals).then(|| craft_i18n::to_display_upper(cx.resolved.label));
+            matches!(self.strength, HeaderStrength::Overline | HeaderStrength::Band | HeaderStrength::Capitals | HeaderStrength::CapitalsQuiet).then(|| craft_i18n::to_display_upper(cx.resolved.label));
         let mut title = TextRun::new(capitals.as_deref().unwrap_or(cx.resolved.label)).role(role).elide();
         if matches!(self.strength, HeaderStrength::Caption | HeaderStrength::Quiet | HeaderStrength::Overline | HeaderStrength::Band) {
             title = title.color(cx.resolve(&cx.style.text.color));
