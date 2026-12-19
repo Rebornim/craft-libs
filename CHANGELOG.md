@@ -170,6 +170,8 @@ All crates share the workspace version. See [the versioning policy](docs/version
   pickers' "Mixed". A mixed select now reads that word as its accessible value instead of an empty one.
 - `Button::read_only_look` keeps a disabled button's enabled look, for an action of something read-only that says so
   itself. The button still reports disabled and takes no press; without the flag nothing changes.
+- `menu::MenuRowLook::Plate` rounds the menu highlight, sets headings over the icons and greys unavailable rows in the
+  muted ink; `menu::MenuGutters::Start` keeps the start slot in every menu. Both are opt-in.
 - `menu::MenuRows` sets how high and how large menu rows read, at the root or around one menu; the default is
   unchanged. `Select::menu_rows` gives one select's open list the menus' larger rows.
 - `Select::list_over_field` (and `craft-layers`' `BlendPair::list_over_field`) lets a list too tall for either side of
