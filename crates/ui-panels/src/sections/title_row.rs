@@ -936,7 +936,7 @@ impl Component for TitleRow<'_> {
         let capitals =
             matches!(self.strength, HeaderStrength::Overline | HeaderStrength::Band | HeaderStrength::Capitals | HeaderStrength::CapitalsQuiet).then(|| craft_i18n::to_display_upper(cx.resolved.label));
         let mut title = TextRun::new(capitals.as_deref().unwrap_or(cx.resolved.label)).role(role).elide();
-        if matches!(self.strength, HeaderStrength::Caption | HeaderStrength::Quiet | HeaderStrength::Overline | HeaderStrength::Band) {
+        if matches!(self.strength, HeaderStrength::Caption | HeaderStrength::Quiet | HeaderStrength::Overline | HeaderStrength::Band | HeaderStrength::CapitalsQuiet) {
             title = title.color(cx.resolve(&cx.style.text.color));
         }
         let dropped = |rect: Rect| rect.translate(Vec2::new(0.0, placed.drop));

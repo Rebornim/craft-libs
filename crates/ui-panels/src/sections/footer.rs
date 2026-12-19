@@ -1065,7 +1065,7 @@ impl FooterBar {
                         let button = &buttons[at];
                         let variant = match button.role {
                             DialogRole::Accept if look == DialogButtonLook::Pill => crate::buttons::PILL_ACCEPT,
-                            DialogRole::Accept if footer_look != DialogFooterLook::Start || button.accented => Variant::PRIMARY,
+                            DialogRole::Accept if (footer_look != DialogFooterLook::Start || button.accented) && Env::of(ui).get::<crate::buttons::ActiveLook>() != crate::buttons::ActiveLook::Tint => Variant::PRIMARY,
                             DialogRole::Destructive => Variant::DANGER,
                             // Production shows Cancel and Don't Save as plain text beside the accented answer.
                             DialogRole::Cancel | DialogRole::Alternate if look == DialogButtonLook::Quiet => Variant::GHOST,

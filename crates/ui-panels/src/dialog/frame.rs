@@ -254,7 +254,7 @@ fn flat_strip(ui: &Ui) {
         return;
     }
     let corner = crate::style::UiTokens::corner(tokens.shape.radius.surface - edge);
-    let fill = crate::style::rgba_color(tokens.color.surface.title);
+    let fill = crate::style::rgba_color(tokens.color.surface.sunken);
     ui.painter().rect_filled(strip, egui::CornerRadius { sw: 0, se: 0, ..corner }, fill);
 }
 
@@ -297,7 +297,7 @@ pub(crate) fn header_in(
         flat_strip(ui);
     }
     // The flat strip is `size.bar.dialog_title` high, as its corner square is; a title bar is a control high.
-    let mut row = TitleRow::new(cx.label()).strength(HeaderStrength::Heading).level(TITLE_LEVEL).align(align).action_look(look).bar(!flat);
+    let mut row = TitleRow::new(cx.label()).strength(if flat { HeaderStrength::Section } else { HeaderStrength::Heading }).level(TITLE_LEVEL).align(align).action_look(look).bar(!flat);
     // The flat title stands the shell's own padding in (a roomy dialog's too), so it lines up with the body.
     if let Some(pad) = band.filter(|_| flat) {
         row = row.corner_pad(pad);

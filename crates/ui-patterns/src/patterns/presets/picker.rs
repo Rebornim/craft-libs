@@ -1066,6 +1066,8 @@ impl<K: Value + Eq + Hash + 'static> Component for PickerFace<'_, K> {
             look.fill.off.hover = hover;
             look.fill.off.pressed = hover;
             look
+        } else if key.field == PickerField::Card && cx.env::<crate::buttons::ActiveLook>() == crate::buttons::ActiveLook::Tint {
+            SurfaceLook::new(cx.state_layer()).radius(UiTokens::corner(cx.tokens.shape.radius.control))
         } else {
             cx.dropdown()
         };

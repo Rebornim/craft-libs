@@ -221,18 +221,27 @@ impl Component for SelectFace<'_> {
         } else {
             metrics
         };
+        let bare_card = key.kind == FaceKind::Card && cx.env::<crate::buttons::ActiveLook>() == crate::buttons::ActiveLook::Tint;
+        let metrics = if bare_card {
+            let mut padding = metrics.padding;
+            (padding.start, padding.end) = (0.0, 0.0);
+            metrics.padding(padding)
+        } else {
+            metrics
+        };
         let off = cx.color(cx.tokens.color.text.disabled);
         let (ink, muted) = (cx.ink(Ink::OnPanel), cx.color(cx.tokens.color.text.faint));
         let caption = cx.color(cx.tokens.color.text.muted);
         let ink = Stateful::new(ink).off(States::new(ink, ink, ink, off));
         SelectFaceStyle {
             metrics,
-            text: TextLook::new(key.role, cx.host_ink(ink.clone())),
+            text: TextLook::new(if bare_card { TypeRole::BodyStrong } else { key.role }, cx.host_ink(ink.clone())),
             placeholder: TextLook::new(key.role, cx.host_muted_ink(Stateful::new(muted).off(States::new(muted, muted, muted, off)))),
             chevron: IconLook::new(field.glyph().side, cx.host_ink(ink)),
             thumb: match key.thumb_size.filter(|size| *size != ThumbSize::None) {
                 Some(size) => size.pick([cx.tokens.size.thumb.sm, cx.tokens.size.thumb.md, cx.tokens.size.thumb.lg]),
                 None if chip => cx.tokens.size.icon.sm,
+                None if bare_card => 26.0,
                 None => cx.tokens.size.thumb.sm,
             },
             caption: TextLook::new(TypeRole::Caption, cx.host_muted_ink(Stateful::new(caption).off(States::new(caption, caption, caption, off)))),
