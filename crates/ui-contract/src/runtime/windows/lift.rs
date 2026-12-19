@@ -424,6 +424,7 @@ fn show_lifted(ctx: &Context, waiting: &Waiting, palettes: &[PaletteAt]) {
     }
     let id = sub(open.id, "lifted");
     let window = viewports::viewport_id(id);
+    crate::runtime::diag::changed("own window for layer", format!("{:x} tooltip={}", open.id.value(), open.tooltip));
     // The owner keeps the first frame's paint while the lifted window opens.
     let on_screen = shared(ctx, |shared| shared.lifts.shown.iter().any(|lift| lift.window == window && lift.since < frame && lift.live(frame)))
         && PerViewport::<Record>::with(ctx, window, |record| record.has_reported_place && !record.hidden && !record.awaiting_first_paint);

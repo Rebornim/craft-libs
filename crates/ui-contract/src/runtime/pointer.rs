@@ -557,6 +557,11 @@ pub(crate) fn begin(ctx: &Context, hit: HitSizes, latched: craft_keymap::Mods) {
     // input::pointer_read emits Moved for Event::PointerMoved, including entry into the window. Its event
     // list is empty on a rerun; a button or modifier at a held position cannot become movement.
     let move_event = read.events.iter().any(|event| matches!(event, PointerEvent::Moved { .. }));
+    let buttons_moved: Vec<String> = events
+        .iter()
+        .filter(|event| matches!(event, PointerEvent::Pressed { .. } | PointerEvent::Released { .. }))
+        .map(|event| format!("{event:?}"))
+        .collect();
     let pass_pointer = PassPointer {
         frame: Some(frame),
         events,
@@ -642,6 +647,16 @@ pub(crate) fn begin(ctx: &Context, hit: HitSizes, latched: craft_keymap::Mods) {
         shapes.pressed_parts.clear();
         shapes.primary_press_owner = None;
     });
+    if !buttons_moved.is_empty() {
+        let at = ctx.input(|input| input.pointer.interact_pos());
+        let under = at.and_then(|at| ctx.layer_id_at(at));
+        let winner = press.and_then(|press| press_winners(ctx, press.origin, targets, press.button).click.map(|(winner, root)| (winner.owner, root)));
+        crate::runtime::diag::pointer_event();
+        crate::runtime::diag::log(format!(
+            "pointer {buttons_moved:?} layer_under={under:?} press_goes_to={winner:?} captured={captured} outside_press={:?}",
+            crate::runtime::overlay::absorbed_press_raw(ctx)
+        ));
+    }
     // A press of the pass that is still held records the component it went down on and the ones that component ran
     // inside, over the same record the press resolves over, so later passes need not resolve it again.
     if let Some(press) = press {

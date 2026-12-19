@@ -1025,6 +1025,11 @@ pub(crate) fn input_hook(ctx: &Context, input: &mut RawInput, (lifted, admitted)
     if caption_pointed {
         crate::runtime::egui::input::note_physical_pointer(ctx, viewport);
     }
+    if held_back || stripped || let_go || absorbed || released {
+        crate::runtime::diag::log(format!(
+            "input hook: held_back={held_back} stripped={stripped} let_go={let_go} press_absorbed={absorbed} released={released}"
+        ));
+    }
     if injected.follow || held_back || stripped || let_go || absorbed || released {
         raw_input::request_repaint_of(ctx, viewport);
     }
@@ -1071,6 +1076,7 @@ pub(crate) fn begin_pass(ui: &mut Ui) {
     windows::begin(&ctx);
     // H5: the pointer snapshot, before any component runs.
     let input = frame_input.unwrap_or_else(|| FrameInput::new(RootEnv::fallback(&ctx)));
+    crate::runtime::diag::begin_pass(&ctx);
     pointer::begin(&ctx, frame_hit(&ctx), input.latched);
     let begins: Vec<fn(&Context)> = pass_state::with::<FrameState, _>(&ctx, |state| state.begins.values().copied().collect());
     for hook in begins {
@@ -1145,6 +1151,7 @@ pub(crate) fn end_pass(ui: &mut Ui) {
     memory::evict(&ctx);
     layout_memory::end_hook(&ctx);
     motion::end_pass(&ctx);
+    crate::runtime::diag::end_pass(&ctx);
     windows::end(&ctx);
     pointer::end_pass(&ctx);
     ime::end_pass(&ctx);

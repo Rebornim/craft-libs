@@ -446,6 +446,19 @@ fn show_tip(call: TipCall<'_>) {
     state.shown = show;
     let tip_id = sub(id, "tip");
     let presence = motion::layer_presence(ctx, tip_id, owner, env.motion, show, overlay_motion());
+    crate::runtime::diag::tip(
+        tip_id,
+        || text().map(str::to_owned),
+        format!(
+            "show={show} visible={} hover_or_focus={wants_input} pressed={pressed} popup_open={opened} dismissed={} menu_blocks={} captured={} drag={} control={}",
+            presence.visible,
+            state.dismissed,
+            overlay_blocks(ctx, screen.center()),
+            pointer::press_captured(ctx),
+            drag::running(ctx),
+            crate::runtime::diag::show(screen),
+        ),
+    );
     if state.shown || state.since.is_some() || state.dismissed || presence.visible {
         store::put(ctx, state_id, state);
     }

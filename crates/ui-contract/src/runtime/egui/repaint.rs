@@ -235,12 +235,14 @@ pub(crate) fn request_next_frame(ctx: &Context, viewport: egui::ViewportId) {
     if crate::runtime::frame::running(ctx).is_some() {
         crate::runtime::replay::note_unsettled(ctx);
     }
+    crate::runtime::diag::asked(viewport, 0.0);
     ctx.request_repaint_after_for(NEXT_FRAME, viewport);
 }
 
 /// Asks for one pass of `viewport` after `seconds`; the earliest request of a frame wins. A wait that is already over
 /// asks for the next frame only, as [`request_next_frame`] does.
 pub(crate) fn request_after(ctx: &Context, viewport: egui::ViewportId, seconds: f64) {
+    crate::runtime::diag::asked(viewport, seconds.max(0.0));
     crate::runtime::replay::note_wake_in(ctx, seconds);
     ctx.request_repaint_after_for(std::time::Duration::from_secs_f64(seconds.max(0.0)).max(NEXT_FRAME), viewport);
 }

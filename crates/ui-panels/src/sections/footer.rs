@@ -1139,7 +1139,18 @@ impl FooterBar {
                     for (at, widget) in widgets {
                         let button = &buttons[at];
                         let live = button.live(armed_for);
-                        let clicked = crate::contract::clicked(&widget.show(ui));
+                        let response = widget.show(ui);
+                        let clicked = crate::contract::clicked(&response);
+                        if !measured && (clicked || crate::runtime::diag::pointer_busy()) {
+                            crate::runtime::diag::log(format!(
+                                "footer button {:?} rect={} id={:?} enabled={live} clicked={clicked} hovered={} held={}",
+                                button.label.resolved(&Env::of(&*ui).words),
+                                crate::runtime::diag::show(response.rect),
+                                response.id,
+                                response.contains_pointer(),
+                                response.is_pointer_button_down_on()
+                            ));
+                        }
                         if live && clicked {
                             shown.picked = Some(at);
                         }

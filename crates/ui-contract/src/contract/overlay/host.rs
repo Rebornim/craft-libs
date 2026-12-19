@@ -336,6 +336,31 @@ pub(crate) fn host(ctx: &Context, layer: &Layer<'_>, body: &mut dyn FnMut(&mut U
         Env::restore(ctx, installed);
     });
     overlay::end_layer(ctx);
+    crate::runtime::diag::layer(
+        ctx,
+        layer.id,
+        match overlay.rank {
+            Rank::Tooltip => "Tooltip",
+            Rank::Popup => "Popup",
+            Rank::Modal { .. } => "Modal",
+            _ => "Layer",
+        },
+        shown.layer,
+        layer.fade,
+        layer.exiting,
+        shown.rect,
+        || {
+            format!(
+                "anchor={} placed_at={:?} room={:?} side={:?} asked={:?} size_used={size:?} bounds={}",
+                crate::runtime::diag::show(anchor),
+                placed.at,
+                placed.room,
+                placed.side,
+                placed.asked,
+                crate::runtime::diag::show(bounds)
+            )
+        },
+    );
     if sized {
         layout_memory::record(ctx, size_id, shown.rect.size());
     }

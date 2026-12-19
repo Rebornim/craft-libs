@@ -393,6 +393,7 @@ pub(crate) fn footer_in(
             bar.show_footer(ui).picked
         };
         if let Some(at) = *picked {
+            crate::runtime::diag::log(format!("dialog footer picked button {at}, role {:?}", buttons[at].role()));
             if let Some(act) = on_pick.as_mut() {
                 act(&buttons[at], cx);
             }

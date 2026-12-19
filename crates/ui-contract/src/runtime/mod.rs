@@ -6,6 +6,7 @@ pub(crate) mod audit;
 pub mod commands;
 pub mod cursor;
 pub mod derived;
+pub mod diag;
 pub mod drag;
 pub mod edit;
 pub mod egui;
