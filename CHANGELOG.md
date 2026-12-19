@@ -4,25 +4,6 @@ All crates share the workspace version. See [the versioning policy](docs/version
 
 ## Unreleased
 
-### craft-ui: property sheet looks
-
-Opt-in looks for a property sheet. Every default stays as it was.
-
-- `HeaderStrength::{Sheet, Capitals, CapitalsRow, Plain}` and `Section::ruled_header`: a section on a deep band across the
-  panel with its chevron at the end edge, two headings in capitals and a plain one. `BandFill::Deep` paints the band.
-- `DisclosureLook::Chevron` draws a `Disclosure` as a dropdown's arrow. `Disclosure::part` splits it into its button and
-  its arrow, for a header that shows them apart.
-- `KnobLook::Ring` draws a slider's knob as a hollow ring on a finer track.
-- `NumberLook::{PlainFlush, PlainStrong}` end a value at the row's very end, the second in the emphasised body text, and
-  let an inline `SliderField` shrink, so its label stays beside it. `StackedSliderLook::Close` brings a stacked field's
-  slider up to its caption.
-- `ChoiceLook::{Button, Outline}`: smaller check boxes and radio buttons, filled as a button or outlined in a quiet ink.
-### craft-ui: a compact passing toast
-
-- `PassingToast::Compact`, an opt-in look: a passing toast is a small card in the panel's colours, edged in its tone, with
-  its text alone. It leaves by its timeout. A toast with no timeout or with progress keeps its close glyph, and a decision
-  card is unchanged.
-
 ### craft-audio: check a WAV file from its header alone
 
 - `wav_range::probe_header(source)` reads a RIFF/WAVE header without loading sample data: the file header, chunk headers
@@ -177,26 +158,27 @@ Opt-in looks for a property sheet. Every default stays as it was.
   straight edges. 3:2, 4:3 and square sources get `base_detail_radius` unchanged. It is opt-in: `plane_sigmas` and
   `tone_base_detail` are unchanged, so existing edits render as before until a consumer takes it under a new rendering
   process.
-### craft-ui-contract: tooltip places, and tooltips that leave at once
+### craft-ui-contract: menus and lists that close at once
 
-- `TooltipAt::AboveEnd` puts a tooltip above its control, end edge on end edge, so one at the end of a panel grows back
-  over the panel; without the room above it stands before the control. `TooltipAt::Before` puts it before the control,
-  centred on its line. The default stays below the control.
-- `TipExit` sets how tooltips leave. The default `Fade` keeps today's fade; `AtOnce`, which an app sets at its root,
-  removes a tooltip in the pass that stops wanting it.
-- `TipLook` sets how tooltip cards look. The default `Control` keeps today's card; `Card`, which an app sets at its root,
-  has larger text, more air, rounder corners, a thin edge and a soft shadow, and stands a few points off its control.
-
-### craft-ui-panels: one click closes a menu and picks a dialog's button
-
-- `Dialog::takes_press_under_menu(true)` (`Dismiss::press_under_menu` for any layer) lets the primary press that closes
-  a menu opened elsewhere also reach the dialog when it lands on it. Off by default: the press then only closes the
-  menu. A menu opened from inside the dialog still keeps its press.
+- `contract::overlay::PopupExit` sets how a menu, a list box or a popover leaves once it closes. The default `Fade`
+  keeps today's fade; `AtOnce`, which an app sets at its root, removes it in the pass that finds it closed. Dialogs,
+  toasts and tooltips keep their fade.
 
 ### craft-ui-widgets
 
 - `Select::mixed_label` sets the word a select shows while its value is mixed; without it the select keeps the
   pickers' "Mixed". A mixed select now reads that word as its accessible value instead of an empty one.
+- `Button::read_only_look` keeps a disabled button's enabled look, for an action of something read-only that says so
+  itself. The button still reports disabled and takes no press; without the flag nothing changes.
+- `menu::MenuRows` sets how high and how large menu rows read, at the root or around one menu; the default is
+  unchanged. `Select::menu_rows` gives one select's open list the menus' larger rows.
+- `Select::list_over_field` (and `craft-layers`' `BlendPair::list_over_field`) lets a list too tall for either side of
+  its field slide over it.
+- `ChosenOption::Tint` marks the chosen option with a quiet accent tint and its check mark, without an outline.
+- `SelectLook::PlainText` and `SelectLook::Button`: a value in a list row as plain text, and a filled button with a
+  triangle. `ActiveLook::Sunken` fills the button of an open menu with the sunken surface.
+- `GroupHeads::Plain` titles the groups of a grid without a disclosure. `PresetPicker::group_heads` and `opens_up`
+  pass it on and open the popover above its field.
 
 ### craft-text
 

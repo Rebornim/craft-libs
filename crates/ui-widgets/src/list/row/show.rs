@@ -4,7 +4,7 @@ use super::ListRowStyleKey;
 use super::output::{RowEvent, RowOutput};
 use super::paint::draw_clip_arrow;
 use super::placement::{Placed, Sizes, StatusMeasure, action_link, lead_run};
-use super::style::{FillKey, ListRowStyle, RowForm, fill_of, hued_ink, quiet_row_ink, row_ink_of, selected_outline};
+use super::style::{ChosenOption, FillKey, ListRowStyle, RowForm, fill_of, hued_ink, quiet_row_ink, row_ink_of, selected_outline};
 use super::thumb::{RowThumb, target_at};
 use super::trailing::{HostedSize, TrailingFace, TrailingItem, TrailingPart, below_key, cell_key, field_key, label_key, lead_key};
 use super::{HueTarget, LeadAlign, LeadLine, ListRow, ProgressLayout, RowDragSpot, RowInk};
@@ -24,7 +24,7 @@ use crate::style::{DataColor, Flags, IconLook, StyleColor, StyleCx, SurfaceLook,
 use craft_behavior::{ColumnKey, Metrics, NavShape, PartKey, PartRef, PointerButton, PressPhase, Proposal, Roving, Sense};
 use craft_keymap::Mods;
 use craft_theme::variant::{Emphasis, Tone};
-use craft_theme::{Rgba, Stateful, States, TypeRole, Variant, over};
+use craft_theme::{Contrast, Rgba, Stateful, States, TypeRole, Variant, over};
 use egui::{CornerRadius, Pos2, Rect, Vec2};
 
 pub(super) const TOGGLE: PartKey = PartKey::new("toggle");
@@ -76,7 +76,7 @@ impl Component for ListRow<'_> {
         let form = RowForm::of(key.option, key.command);
         // A card is lifted off the list as a striped row is, with the stripe's tint at rest.
         let card = key.progress_layout == ProgressLayout::Card;
-        let fill = fill_of(cx, FillKey { striped: key.striped || card, layer: key.layer, form });
+        let fill = fill_of(cx, FillKey { striped: key.striped || card, layer: key.layer, form, still: key.still });
         // An option sits inset in its popup with rounded corners, and a card is rounded; every other row is square.
         let radius = if key.option || card { UiTokens::corner(tokens.shape.radius.control) } else { CornerRadius::ZERO };
         // A card paints its own fill under the gap it keeps above itself (`paint_card`); its row has no surface.
@@ -90,7 +90,9 @@ impl Component for ListRow<'_> {
             surface = surface.border(edge, tokens.stroke.thin);
         }
         if form == RowForm::Option {
-            let edge = Stateful::new(c(clear)).when(Flags::SELECTED, c(colors.accent.text)).when(Flags::LEAD, c(colors.line.control_edge));
+            let outlined = cx.env::<ChosenOption>() != ChosenOption::Tint || cx.contrast() == Contrast::High;
+            let chosen = if outlined { colors.accent.text } else { clear };
+            let edge = Stateful::new(c(clear)).when(Flags::SELECTED, c(chosen)).when(Flags::LEAD, c(colors.line.control_edge));
             surface = surface.border(edge, tokens.stroke.thin);
         }
         let ink = |base: Rgba| row_ink_of(cx, c(base), form);

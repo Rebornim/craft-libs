@@ -155,7 +155,13 @@ pub enum ChosenOption {
     /// `accent.fill` with `text.on_accent_fill`, apart from a list's selected rows, and no mark column: the fill alone
     /// marks the chosen row. FilmCraft's.
     Accent,
+    /// A quiet tint of the accent over the popup with the row's own ink and no outline, and a check mark before the
+    /// chosen row's text. High contrast keeps the outline. TextureCraft's.
+    Tint,
 }
+
+/// How much of a [`ChosenOption::Tint`] fill is the accent, out of 255.
+const CHOSEN_TINT: u8 = 61;
 
 impl ChosenOption {
     /// The fill and the ink of a chosen option: a list's chosen row, a filled tab, the current row of a filled value
@@ -164,6 +170,10 @@ impl ChosenOption {
         match self {
             ChosenOption::Selected => (colors.state.selected, colors.text.on_selected),
             ChosenOption::Accent => (colors.accent.fill, colors.text.on_accent_fill),
+            ChosenOption::Tint => {
+                let [red, green, blue, _] = colors.accent.text.0;
+                (over(Rgba([red, green, blue, CHOSEN_TINT]), colors.surface.panel), colors.text.normal)
+            }
         }
     }
 }
@@ -216,6 +226,8 @@ pub(super) struct FillKey {
     pub(super) striped: bool,
     pub(super) layer: bool,
     pub(super) form: RowForm,
+    /// The row shows no hover and no press (`ListRow::still`).
+    pub(super) still: bool,
 }
 
 /// The fill of a row: a stripe at rest, the hover and pressed tints over it, the selection's
@@ -247,9 +259,9 @@ pub(super) fn fill_of(cx: &StyleCx<'_>, key: FillKey) -> Stateful<StyleColor> {
         c(selected_hover),
         c(selected),
     ));
-    if key.form != RowForm::List {
-        // A command row and an option are active by their lead alone: the pointer moves the lead, so the pointer
-        // resting on a row adds nothing, and a chosen option keeps the selected fill.
+    if key.form != RowForm::List || key.still {
+        // A still row has nothing to press. A command row and an option are active by their lead alone: the pointer
+        // moves the lead, so the pointer resting on a row adds nothing, and a chosen option keeps the selected fill.
         fill = fill.off(States::new(c(rest), c(rest), c(rest), c(rest)));
     }
     let chosen = cx.env::<ChosenOption>();
@@ -263,6 +275,7 @@ pub(super) fn fill_of(cx: &StyleCx<'_>, key: FillKey) -> Stateful<StyleColor> {
             RuleFill::Selected => selected,
             RuleFill::SelectedHover => selected_hover,
             RuleFill::Accent => cx.tokens.color.accent.fill,
+            RuleFill::Chosen => chosen.fill_and_ink(&cx.tokens.color).0,
             RuleFill::Hover => hover,
         };
         fill = fill.when(rule.flags, c(rgba));
@@ -290,6 +303,8 @@ enum RuleFill {
     Selected,
     SelectedHover,
     Accent,
+    /// The fill of the app's chosen option ([`ChosenOption::fill_and_ink`]).
+    Chosen,
     /// The hover token itself: translucent, so it tints the surface under a row of a menu.
     Hover,
 }
@@ -331,6 +346,7 @@ fn flag_rules(form: RowForm, highlight: CommandHighlight, chosen: ChosenOption) 
             let chosen = match chosen {
                 ChosenOption::Selected => FlagRule { flags: Flags::SELECTED, fill: RuleFill::Selected, ink: RuleInk::OnSelected },
                 ChosenOption::Accent => FlagRule { flags: Flags::SELECTED, fill: RuleFill::Accent, ink: RuleInk::OnAccentFill },
+                ChosenOption::Tint => FlagRule { flags: Flags::SELECTED, fill: RuleFill::Chosen, ink: RuleInk::Base },
             };
             return vec![chosen, FlagRule { flags: Flags::LEAD, fill: RuleFill::Hover, ink: RuleInk::Base }];
         }
@@ -365,7 +381,7 @@ pub trait RowStyleCx {
 
 impl RowStyleCx for StyleCx<'_> {
     fn command_row_surface(&self) -> Stateful<StyleColor> {
-        fill_of(self, FillKey { striped: false, layer: false, form: RowForm::Command })
+        fill_of(self, FillKey { striped: false, layer: false, form: RowForm::Command, still: false })
     }
 
     fn command_row_look(&self) -> SurfaceLook {

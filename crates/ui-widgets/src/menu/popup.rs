@@ -1,6 +1,6 @@
 //! `Menu` (11.4, 15.4): the container of menu rows, on a menu layer, inline, or as a submenu.
 
-use super::item::{MenuItem, MenuItemOutput, RowInput, label_start, leave_level, register_row, row_metrics};
+use super::item::{MenuItem, MenuItemOutput, MenuRows, RowInput, label_start, leave_level, register_row, row_metrics};
 use super::level::{LevelMemory, MenuLevel, level_env};
 use super::words::MenuWords;
 use crate::contract::overlay::{Anchor, Dismiss, Outside, Place, Popup};
@@ -17,7 +17,7 @@ use crate::runtime::env::{Env, EnvValue, Label, with_env};
 use crate::runtime::focus::{FocusPolicy, Initial};
 use crate::runtime::frame;
 use crate::runtime::overlay::CloseReason;
-use crate::style::{ComponentStyle, Flags, StyleCx, SurfaceKind, SurfaceLook, TextLook, TypeRole};
+use crate::style::{ComponentStyle, Flags, StyleCx, SurfaceKind, SurfaceLook, TextLook};
 use craft_behavior::overlay::{Align, Side};
 use craft_behavior::{Arrows, Flow, Metrics, MotionMode, NavMove, NavShape, Proposal, Roving, Sense, Value};
 use craft_keymap::{Chord, Key, mnemonic};
@@ -754,7 +754,7 @@ impl Component for MenuFieldRow<'_> {
         MenuFieldRowStyle {
             surface: cx.command_row_look(),
             metrics: row_metrics(cx, false),
-            text: TextLook::new(TypeRole::Body, cx.command_row_ink(cx.tokens.color.text.normal)),
+            text: TextLook::new(cx.env::<MenuRows>().role(), cx.command_row_ink(cx.tokens.color.text.normal)),
         }
     }
 
