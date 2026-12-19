@@ -107,6 +107,11 @@ impl SelectLook {
         }
     }
 
+    /// The arrow a filled face carries whatever the scope's: the filled triangle.
+    fn arrow(self) -> Option<crate::controls::disclosure::DropdownArrow> {
+        matches!(self, SelectLook::Button).then_some(crate::controls::disclosure::DropdownArrow::Triangle)
+    }
+
     /// The type role of the face's text.
     fn role(self) -> TypeRole {
         match self {
@@ -390,7 +395,7 @@ impl<'a, T: Value + 'static> Select<'a, T> {
     /// The face of `text`, with the face icon's and the picture's room before it, or the picture alone, when the select
     /// has a picture.
     fn sized_face(&self, text: Label, picture: bool, fit: bool) -> SelectFace<'static> {
-        let face = self.marked(SelectFace::new(text).fit(fit).role(self.look.role()).quiet_ink(self.look == SelectLook::PlainText));
+        let face = self.marked(SelectFace::new(text).fit(fit).role(self.look.role()).quiet_ink(self.look == SelectLook::PlainText).arrow(self.look.arrow()));
         let face = match self.face_icon.clone() {
             Some(icon) => face.leading(icon),
             None => face,
@@ -854,7 +859,7 @@ impl<T: Value + 'static> Component for Select<'_, T> {
         let mixed = self.mixed_word(&cx.words::<PickerWords>());
         let (text, muted) = self.shown(cx.value(), &mixed);
         let text = text.map_or(Label::Empty, |text| cx.env.resolve(text));
-        let mut face = self.marked(SelectFace::new(text).fit(self.fits(cx.resolved.sizing(), cx.env.get::<InBar>().0)).role(self.look.role()).quiet_ink(self.look == SelectLook::PlainText));
+        let mut face = self.marked(SelectFace::new(text).fit(self.fits(cx.resolved.sizing(), cx.env.get::<InBar>().0)).role(self.look.role()).quiet_ink(self.look == SelectLook::PlainText).arrow(self.look.arrow()));
         if let Some(icon) = self.face_icon.as_ref().or_else(|| held.and_then(|at| self.entries[at].icon_spec())) {
             face = face.leading(icon.clone());
         }

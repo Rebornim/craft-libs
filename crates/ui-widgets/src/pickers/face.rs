@@ -112,6 +112,9 @@ pub struct SelectFace<'a> {
     #[style_key]
     #[prop]
     quiet_ink: bool,
+    /// The arrow in place of the scope's.
+    #[prop]
+    arrow: Option<crate::controls::disclosure::DropdownArrow>,
 }
 
 impl<'a> SelectFace<'a> {
@@ -131,6 +134,7 @@ impl<'a> SelectFace<'a> {
             thumb_size: None,
             role: TypeRole::Body,
             quiet_ink: false,
+            arrow: None,
         }
         .label(text)
     }
@@ -193,7 +197,7 @@ impl<'a> SelectFace<'a> {
     fn chevron(&self, arrow: crate::controls::disclosure::DropdownArrow) -> Adornment {
         match &self.mark {
             Some(mark) => Adornment::glyph(mark.clone()),
-            None => Adornment::glyph(crate::controls::disclosure::DisclosureGlyph::dropdown_of(arrow)),
+            None => Adornment::glyph(crate::controls::disclosure::DisclosureGlyph::dropdown_of(self.arrow.unwrap_or(arrow))),
         }
     }
 }

@@ -95,6 +95,7 @@
     },
     "texturecraft": {
       "light": {
+        "state.selected": "#55433c",
         "status.bad.solid": "#e0554a",
         "status.warn.solid": "#e0b040",
         "surface.canvas": "#272b31",
@@ -102,6 +103,7 @@
         "text.muted": "#434955"
       },
       "dark": {
+        "state.selected": "#55433c",
         "status.bad.solid": "#e0554a",
         "status.warn.solid": "#e0b040",
         "surface.canvas": "#272b31",
