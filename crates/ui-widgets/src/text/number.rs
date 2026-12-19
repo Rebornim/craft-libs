@@ -974,6 +974,10 @@ impl<V: NumberValue + 'static> Component for NumberField<'_, V> {
     /// the range while the field is blank. A wheel run is one edit gesture that the wheel gesture's end commits; a key
     /// or an AccessKit set during the run commits it first and steps from the value it showed.
     fn update(&mut self, cx: &mut Cx<'_, Self>) {
+        // A click puts the caret in the field, it picks nothing: a menu the field sits in stays open for the typing
+        if cx.activation().is_some_and(|activation| !activation.by_key) {
+            cx.keep_open();
+        }
         // A drag from the slider's chevron is one gesture with the slider it opened: its release closes the slider.
         if cx.part_if_declared(SLIDER).is_some_and(|part| matches!(part.press.phase, PressPhase::Release { click: false, .. })) {
             cx.popup("slider").close(cx);
