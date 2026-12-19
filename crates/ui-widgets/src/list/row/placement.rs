@@ -31,7 +31,7 @@ pub(super) struct Sizes {
     /// The side the row's icon and its toggle marks draw at in their slots: the control's icon side, the small
     /// control's in a sub-row.
     pub(super) mark: f32,
-    pad: f32,
+    pub(super) pad: f32,
     pub(super) gap: f32,
     trailing_pad: f32,
     pub(super) min_label: f32,
