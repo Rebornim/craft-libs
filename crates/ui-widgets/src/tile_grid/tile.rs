@@ -1212,16 +1212,8 @@ impl Component for Tile<'_> {
             Stateful::new(0.0).on(States::new(thin, thin, thin, thin)).when(Flags::CURRENT, thin)
         };
         let radius = if key.ruled_row { CornerRadius::ZERO } else { UiTokens::corner(tokens.shape.radius.control) };
-        let mut surface = SurfaceLook::new(fill).radius(radius);
-        if whole {
-            // A band tile, a page card or a whole-card mark: the selected tile is outlined as a whole.
-            let (line, accent) = (c(clear), c(colors.accent.indicator));
-            surface = surface.border(Stateful::new(line).on(States::new(accent, accent, accent, accent)), tokens.stroke.medium);
-        } else if picked_whole {
-            let (line, accent) = (c(clear), c(colors.accent.indicator));
-            let edge = Stateful::new(line).on(States::new(accent, accent, accent, accent)).when(Flags::CURRENT, accent);
-            surface = surface.border(edge, tokens.stroke.thin);
-        }
+        let outline = if whole { Some(TileOutline::Whole) } else { picked_whole.then_some(TileOutline::Picked) };
+        let surface = outlined(cx, SurfaceLook::new(fill).radius(radius), outline);
         let surface = if key.card && !page_card { surface.kind(SurfaceKind::Raised) } else { surface };
         // A selected tile's name reads in the normal ink: the selection is the ring, not a fill under the name. A filled
         // tile's reads in the selection's ink, over its fill.
@@ -1636,6 +1628,26 @@ impl Component for Tile<'_> {
 
     fn finish(self, cx: Cx<'_, Self>) -> TileOutput {
         TileOutput { response: cx.response.clone(), event: self.event, caption: self.caption_rect }
+    }
+}
+
+/// Which outline a tile takes when it is marked as a whole.
+#[derive(Clone, Copy)]
+enum TileOutline {
+    /// A band tile, a page card or a whole-card mark: the selected tile.
+    Whole,
+    /// [`TilePick::Tile`]: the picked or current tile, its edge thin.
+    Picked,
+}
+
+/// `surface` with the accent `outline` round the tile while it is marked.
+fn outlined(cx: &StyleCx<'_>, surface: SurfaceLook, outline: Option<TileOutline>) -> SurfaceLook {
+    let (stroke, accent) = (&cx.tokens.stroke, cx.color(cx.tokens.color.accent.indicator));
+    let edge = Stateful::new(cx.color(Rgba::TRANSPARENT)).on(States::new(accent, accent, accent, accent));
+    match outline {
+        Some(TileOutline::Whole) => surface.border(edge, stroke.medium),
+        Some(TileOutline::Picked) => surface.border(edge.when(Flags::CURRENT, accent), stroke.thin),
+        None => surface,
     }
 }
 
