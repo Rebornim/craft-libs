@@ -372,8 +372,12 @@ impl Sizes {
 
     /// What the tile adds around its picture with its caption in `place`, with a detail line reserved or not.
     fn around(&self, place: CaptionPlace, detail: bool) -> Around {
-        let under = if self.whole_pick { 0.0 } else { self.inset };
-        Around::new(self.inset + self.column(place), self.inset, self.inset, under + self.caption(place, detail))
+        Around::new(self.inset + self.column(place), self.inset, self.inset, self.under() + self.caption(place, detail))
+    }
+
+    /// The room under the caption: none in a tile picked as a whole.
+    fn under(&self) -> f32 {
+        if self.whole_pick { 0.0 } else { self.inset }
     }
 
     /// The height of the caption band under the picture.
@@ -1137,8 +1141,7 @@ impl Component for Tile<'_> {
         // Band and filled tiles use the collection's selection fill over the whole tile. Otherwise selection and hover
         // are rings around the picture; only a card has a fill of its own.
         let filled = key.picture_edge == PictureEdge::Fill;
-        let picked_whole =
-            !key.card && key.picture_edge == PictureEdge::Open && key.action_place != TileActionPlace::Band && cx.env::<TilePick>() == TilePick::Tile;
+        let picked_whole = picks_whole(cx, &key);
         let fill = if key.action_place == TileActionPlace::Band || filled {
             Stateful::new(c(clear)).off(States::new(c(clear), c(state.hover), c(state.pressed), c(clear))).on(States::new(
                 c(state.selected),
@@ -1230,7 +1233,7 @@ impl Component for Tile<'_> {
                     if key.action_place == TileActionPlace::Band { sizes.glyph } else { sizes.inset },
                     if key.action_place == TileActionPlace::Band { sizes.glyph } else { sizes.inset },
                     sizes.inset,
-                    if picked_whole { 0.0 } else { sizes.inset },
+                    sizes.under(),
                 ))
                 .gap(sizes.tight),
             focus: cx.focus_look(),
@@ -1629,6 +1632,11 @@ impl Component for Tile<'_> {
     fn finish(self, cx: Cx<'_, Self>) -> TileOutput {
         TileOutput { response: cx.response.clone(), event: self.event, caption: self.caption_rect }
     }
+}
+
+/// Whether a tile of `key` shows its pick round the whole tile ([`TilePick::Tile`]).
+fn picks_whole(cx: &StyleCx<'_>, key: &TileStyleKey) -> bool {
+    !key.card && key.picture_edge == PictureEdge::Open && key.action_place != TileActionPlace::Band && cx.env::<TilePick>() == TilePick::Tile
 }
 
 /// Which outline a tile takes when it is marked as a whole.
