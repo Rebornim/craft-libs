@@ -981,8 +981,10 @@ impl Act {
 
     fn plan(&mut self, now: f64, share: f64, last_button: Option<Rect>) {
         self.button = self.places.first().and_then(|place| place.button);
-        // Later in a run of the same command: its button was just clicked, so the pointer goes straight to the work
+        // Later in a run of the same command: its button was just clicked, so the pointer goes straight to the work. A
+        // command that is only its button (a toggle) still shows its click
         if self.count > FULL
+            && self.places.len() > 1
             && !self.work.whole
             && let Some(last) = last_button
             && self.button == Some(last)
