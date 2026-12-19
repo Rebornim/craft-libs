@@ -136,6 +136,15 @@ pub(crate) fn band_color(tokens: &UiTokens, fill: BandFill) -> Option<Color32> {
     }
 }
 
+/// How much of `surface.background` a hard shadow keeps, the rest black.
+const HARD_SHADOW_SHARE: f32 = 0.45;
+
+/// The colour of a popup's hard shadow: the background, darkened.
+fn hard_shadow(tokens: &UiTokens) -> Color32 {
+    let [red, green, blue, _] = tokens.color.surface.background.0.map(|value| (f32::from(value) * HARD_SHADOW_SHARE).round() as u8);
+    Color32::from_rgb(red, green, blue)
+}
+
 /// The surface of a container of `kind` in `tokens`: a popup's under the app's `look`, every other kind's as the theme
 /// draws it. A bevelled theme keeps its own popups.
 pub(crate) fn container_style(tokens: &UiTokens, kind: SurfaceKind, look: PopupLook) -> SurfaceStyle {
@@ -144,13 +153,15 @@ pub(crate) fn container_style(tokens: &UiTokens, kind: SurfaceKind, look: PopupL
         return style;
     }
     let (colors, radius) = (&tokens.color, &tokens.shape.radius);
-    let (fill, edge, radius) = match look {
+    let hard = |offset| Some(Shadow { offset, blur: 0, spread: 0, color: hard_shadow(tokens) });
+    let (fill, edge, radius, shadow) = match look {
         PopupLook::Theme => return style,
-        PopupLook::Card => (style.fill, colors.line.divider, radius.surface + tokens.space.pad.chip),
-        PopupLook::Tool => (color(colors.surface.background), colors.line.control_edge, radius.window),
+        PopupLook::Card => (style.fill, colors.line.divider, radius.surface + tokens.space.pad.chip, style.shadow),
+        PopupLook::Tool => (color(colors.surface.background), colors.line.control_edge, radius.window, hard([3, 4])),
+        PopupLook::Picker => (style.fill, colors.line.control_edge, radius.window + 1.0, hard([2, 4])),
     };
     let edge = SurfaceEdge::Border(Stroke::new(StrokeStep::W1.width(1.0), color(edge)));
-    SurfaceStyle { fill, edge, radius: UiTokens::corner(radius), ..style }
+    SurfaceStyle { fill, edge, radius: UiTokens::corner(radius), shadow }
 }
 
 /// The look of `kind` in `tokens`.

@@ -537,8 +537,11 @@ pub enum PopupLook {
     /// TextureCraft's.
     Card,
     /// The darker `surface.background` inside a `line.control_edge` hairline, with window corners: the menus of a
-    /// panel's own tool row. TextureCraft's.
+    /// panel's own tool row, over a hard shadow with no blur. TextureCraft's.
     Tool,
+    /// The theme's fill inside a `line.control_edge` hairline, over a short hard shadow: a picker that hangs from a
+    /// panel's slot. TextureCraft's.
+    Picker,
 }
 
 /// What a modal layer with a scrim (`Backdrop::Scrim`) paints over the window behind it. An app sets it once at its

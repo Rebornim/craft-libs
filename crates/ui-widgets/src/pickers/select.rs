@@ -489,6 +489,17 @@ fn borderless(cx: &StyleCx<'_>, fill: craft_theme::Rgba) -> SurfaceLook {
     SurfaceLook::new(fill).radius(cx.surface(SurfaceKind::Well).radius).border(edge, cx.tokens.stroke.thin).border_replaces_edge()
 }
 
+/// The closed box of a [`SelectLook::Button`] select: the filled box, its edge showing for keyboard focus only, so a
+/// button pressed open keeps its plain face.
+fn button_box(cx: &StyleCx<'_>) -> SurfaceLook {
+    let mut look = borderless(cx, cx.tokens.color.surface.control);
+    let edge = look.fill.clone().when(Flags::FOCUS_VISIBLE, cx.color(cx.tokens.color.line.focus)).when(Flags::RECORDING, cx.recording_edge());
+    if let Some(border) = &mut look.border {
+        *border = edge;
+    }
+    look
+}
+
 /// The closed box of a [`SelectLook::Mark`] select: no fill at rest, the hover fill under the pointer, and no edge, so
 /// the framework's focus ring marks keyboard focus.
 fn label_box(cx: &StyleCx<'_>) -> SurfaceLook {
@@ -532,7 +543,8 @@ impl<T: Value + 'static> Component for Select<'_, T> {
         let surface = match key.look {
             SelectLook::Field | SelectLook::Fitted => cx.dropdown(),
             SelectLook::Quiet | SelectLook::Caption => borderless(cx, cx.tokens.color.surface.panel),
-            SelectLook::Filled | SelectLook::Button => borderless(cx, cx.tokens.color.surface.control),
+            SelectLook::Filled => borderless(cx, cx.tokens.color.surface.control),
+            SelectLook::Button => button_box(cx),
             SelectLook::Mark | SelectLook::PlainText => label_box(cx),
         };
         // A number cell's width takes the place of the quiet box's least width.
