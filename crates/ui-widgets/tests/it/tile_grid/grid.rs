@@ -1107,3 +1107,24 @@ fn plain_group_titles_open_and_close_nothing() {
     assert_eq!(plain, 0, "a plain title opens and closes nothing");
     assert_eq!(role, Some(craft_ui::contract::Role::HEADING), "a plain title reads as a heading");
 }
+
+/// A title under `GroupHeads::Plain` draws the same under the pointer as at rest: it has nothing to press.
+#[craft_ui::testing::trial]
+fn a_plain_group_title_does_not_light_under_the_pointer() {
+    let lights = |heads: GroupHeads| {
+        let mut fixture = Fixture::new(move |ui| {
+            let source = keyed(&[0usize, 1], |key: &usize| *key);
+            let groups = [TileGroup::new(100, 0, 2, "Morning")];
+            let _ =
+                TileGrid::new("Library").groups(&groups).group_heads(heads).show_items(ui, &source, &mut |key, _| Tile::new(format!("Tile {key}")));
+        });
+        fixture.room(Vec2::new(300.0, 600.0)).settle();
+        let title = fixture.by_label("Morning").expect("the group's title").rect;
+        fixture.frame(vec![pointer::moved(Pos2::new(290.0, 590.0))]).settle();
+        let rest = format!("{:?}", fixture.frame_shapes());
+        fixture.frame(vec![pointer::moved(title.center())]).settle();
+        rest != format!("{:?}", fixture.frame_shapes())
+    };
+    assert!(lights(GroupHeads::Titled), "a titled head lights under the pointer");
+    assert!(!lights(GroupHeads::Plain), "a plain title does not");
+}

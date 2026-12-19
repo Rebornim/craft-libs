@@ -513,6 +513,9 @@ pub struct ListRow<'a> {
     pub(super) rule_head: bool,
     /// The row is a group's title in the caption role (`caption_head`): no disclosure and no focus stop.
     pub(super) caption_head: bool,
+    /// The pointer lights nothing on the row: a plain title of a tile grid, which has nothing to press.
+    #[style_key]
+    pub(super) still: bool,
     /// The label drawn from styled spans, as `Text::styled` draws them: a search result's match in the theme's
     /// highlight look (`Span::highlight`). The label given to `new` is their joined text, which is also what a screen
     /// reader reads. Empty for a plain label.
@@ -751,6 +754,12 @@ impl<'a> ListRow<'a> {
         self
     }
 
+    /// A row the pointer lights nothing on.
+    pub(crate) fn still(mut self) -> Self {
+        self.still = true;
+        self
+    }
+
     /// The title of a group that is always open, as a plain list of names heads its groups: the label in the caption
     /// role and the muted ink, with no disclosure, no icon, no band and no focus stop. A screen reader hears it as a
     /// heading. Mark its position `ItemSource::is_section` so keys and clicks skip it.
@@ -799,6 +808,7 @@ impl<'a> ListRow<'a> {
             grip: false,
             rule_head: false,
             caption_head: false,
+            still: false,
             label_spans: Vec::new(),
             highlight: false,
             clipped: false,
