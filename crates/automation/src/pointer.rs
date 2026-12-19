@@ -417,7 +417,7 @@ pub struct Gate {
     pub stopped: bool,
     /// A mouse button of the person's is held.
     pub held: bool,
-    /// Seconds since the person last typed something the window took.
+    /// Seconds since the person last typed text the window took.
     pub typed: Option<f64>,
 }
 
@@ -1053,7 +1053,7 @@ impl Plugin {
                 true
             }
             Event::PointerButton { button, pressed, .. } => self.button(*button, *pressed, refuse, gate),
-            Event::Key { key, pressed, .. } => self.key(*key, *pressed, refuse, now, gate),
+            Event::Key { key, pressed, .. } => self.key(*key, *pressed, refuse, gate),
             Event::Text(_) | Event::Paste(_) | Event::Copy | Event::Cut | Event::MouseWheel { .. } | Event::Zoom(_) => {
                 if refuse {
                     gate.refused += 1;
@@ -1082,8 +1082,9 @@ impl Plugin {
         !refuse
     }
 
-    /// A key of the person's: a refused press takes its release with it.
-    fn key(&mut self, key: egui::Key, pressed: bool, refuse: bool, now: f64, gate: &mut Gate) -> bool {
+    /// A key of the person's: a refused press takes its release with it. A key alone is no typing (a shortcut, an
+    /// arrow): typing is the text it brings.
+    fn key(&mut self, key: egui::Key, pressed: bool, refuse: bool, gate: &mut Gate) -> bool {
         if !pressed {
             return self.refused_keys.iter().position(|k| *k == key).map(|at| self.refused_keys.remove(at)).is_none();
         }
@@ -1092,8 +1093,6 @@ impl Plugin {
                 self.refused_keys.push(key);
             }
             gate.refused += 1;
-        } else {
-            self.typed = Some(now);
         }
         !refuse
     }
