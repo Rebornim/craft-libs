@@ -2580,7 +2580,21 @@ impl BodyHooks<'_> {
         if let Some(fill) = props.header.and_then(|header| header.fill).and_then(|fill| band_color(&env.tokens, fill)) {
             let style = surface_style(&env.tokens, props.surface.unwrap_or(SurfaceKind::Panel));
             let radius = CornerRadius { sw: 0, se: 0, ..style.radius };
-            ui.painter().set(plan.band_slot, Shape::rect_filled(plan.regions.header, radius, fill));
+            if props.header.and_then(|header| header.fill) == Some(crate::style::BandFill::Deep) {
+                // The band crosses the panel's side padding, between two hairlines
+                let side = env.tokens.tokens().space.pad.regular;
+                let band = plan.regions.header.expand2(Vec2::new(side, 0.0));
+                let line = egui::Stroke::new(env.tokens.stroke.thin, crate::style::rgba_color(env.tokens.color.line.divider));
+                let shapes = vec![
+                    Shape::rect_filled(band, CornerRadius::ZERO, fill),
+                    Shape::hline(band.x_range(), band.top(), line),
+                    Shape::hline(band.x_range(), band.bottom(), line),
+                ];
+                let clip = ui.clip_rect().expand2(Vec2::new(side, 0.0));
+                ui.painter().with_clip_rect(clip).set(plan.band_slot, Shape::Vec(shapes));
+            } else {
+                ui.painter().set(plan.band_slot, Shape::rect_filled(plan.regions.header, radius, fill));
+            }
         }
         paint_rules(ui, env, &plan.regions);
         paint_edge_rule(ui, props, env, plan.rect);

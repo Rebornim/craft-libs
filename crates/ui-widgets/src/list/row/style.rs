@@ -416,3 +416,20 @@ pub(super) fn row_ink_of(cx: &StyleCx<'_>, base: StyleColor, form: RowForm) -> S
     }
     ink
 }
+
+/// The height a row keeps free above and below its thumbnail together, in whole points: 0, the default, keeps the size
+/// set's own.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, crate::runtime::env::EnvValue, crate::contract::MemoProps)]
+#[env(style)]
+pub struct ThumbAir(u16);
+
+impl ThumbAir {
+    /// `points` points free.
+    pub const fn new(points: u16) -> Self {
+        ThumbAir(points)
+    }
+
+    pub(crate) fn points(self) -> f32 {
+        f32::from(self.0)
+    }
+}

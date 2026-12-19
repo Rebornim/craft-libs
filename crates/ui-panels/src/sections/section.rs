@@ -5,7 +5,7 @@ use super::group_box::SECTION_LEVEL;
 use super::stack::StackSlot;
 use super::title_row::{GateLook, HeaderAction, HeaderStrength, MenuRows, TitleRow};
 use super::words::SectionWords;
-use crate::buttons::IconButton;
+use crate::controls::disclosure::Disclosure;
 use crate::contract::overlay::Popup;
 use crate::contract::{
     Access, Bind, BindMut, BodyCx, Collapse, Common, Component, Container, ContainerProps, Cx, DragBand, Edit as _, Gap, HeaderRegion, Outcome, Pad,
@@ -13,7 +13,7 @@ use crate::contract::{
 };
 use crate::runtime::env::Label;
 use crate::style::{BandFill, ComponentStyle, StyleCx, SurfaceKind};
-use craft_behavior::{EditEvents, IconId, Insets, Metrics, PointerButton, PressPhase, Sense};
+use craft_behavior::{EditEvents, Insets, Metrics, PointerButton, PressPhase, Sense};
 use egui::{Id, Response, Ui};
 
 #[cfg(feature = "suite")]
@@ -221,9 +221,17 @@ impl<'a> Section<'a> {
             header.fill = band.then_some(fill);
             // A sheet's chevron stands in the trailing region
             header = if strength == HeaderStrength::Sheet { header.trailing(true) } else { header };
-            header.inset = if band { Pad::Control } else { Pad::None };
+            // A sheet's band runs past the rows to the panel's sides, so its content lines up with theirs
+            header.inset = if strength == HeaderStrength::Band { Pad::Control } else { Pad::None };
             header.rule_above(strength.ruled())
         });
+        self
+    }
+
+    /// The header carries the rule of a boundary between panel sections, whatever its weight.
+    #[must_use]
+    pub fn ruled_header(mut self) -> Self {
+        self.update_header(|header| header.rule_above(true));
         self
     }
 
@@ -305,10 +313,11 @@ impl Container for Section<'_> {
         // A sheet's disclosure stands at the end edge, after the controls: a chevron, down while open
         if self.strength == HeaderStrength::Sheet && self.collapsible {
             let now = *cx.open_and_gate().0;
-            let icon = IconId::new(if now { "chevron_down" } else { "chevron_right" });
             let title = cx.env.resolve(&cx.label()).as_str().to_owned();
-            if IconButton::new(icon).label(title).show(ui).clicked() {
-                *cx.open_and_gate().0 = !now;
+            let mut shown = now;
+            Disclosure::new(Bind::bound(&mut shown)).label(title).show(ui);
+            if shown != now {
+                *cx.open_and_gate().0 = shown;
             }
         }
     }

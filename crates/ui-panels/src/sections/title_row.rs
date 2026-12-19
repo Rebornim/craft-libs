@@ -54,6 +54,9 @@ pub enum HeaderStrength {
     /// A property sheet's section heading on a full-width band darker than the panel: emphasised body text as written, a
     /// panel header high, with no rule. Its section's disclosure is a chevron at the end edge, after the controls.
     Sheet,
+    /// A foldable group's heading among a panel's controls: body text as written, in the normal ink and weight, with no
+    /// rule and no band.
+    Plain,
     /// A property sheet's group heading: emphasised body text in capitals, with no rule and no band.
     Capitals,
 }
@@ -68,6 +71,7 @@ impl HeaderStrength {
                 | HeaderStrength::Band
                 | HeaderStrength::Sheet
                 | HeaderStrength::Capitals
+                | HeaderStrength::Plain
         )
     }
 }
@@ -644,7 +648,7 @@ impl Component for TitleRow<'_> {
 
     fn style(cx: &StyleCx<'_>, key: TitleRowStyleKey) -> TitleRowStyle {
         let text = &cx.tokens.color.text;
-        let text_row = !key.strength.ruled() && !matches!(key.strength, HeaderStrength::Band | HeaderStrength::Sheet | HeaderStrength::Capitals) && cx.env::<QuietTitleRow>() == QuietTitleRow::Text;
+        let text_row = !key.strength.ruled() && !matches!(key.strength, HeaderStrength::Band | HeaderStrength::Sheet | HeaderStrength::Capitals | HeaderStrength::Plain) && cx.env::<QuietTitleRow>() == QuietTitleRow::Text;
         let quiet = if text_row { cx.tokens.size.row.text } else { cx.control().height };
         let rows = cx.env::<SectionHeaderLook>() == SectionHeaderLook::Row;
         let row_look = key.strength == HeaderStrength::Section && rows;
@@ -661,6 +665,7 @@ impl Component for TitleRow<'_> {
             HeaderStrength::Bar => (cx.tokens.size.row.text, TypeRole::Label, text.normal),
             HeaderStrength::Overline => (quiet, TypeRole::Caption, text.faint),
             HeaderStrength::Sheet | HeaderStrength::Capitals => (cx.tokens.size.panel_header, TypeRole::BodyStrong, text.normal),
+            HeaderStrength::Plain => (cx.control().height, TypeRole::Label, text.normal),
             HeaderStrength::Band => (cx.tokens.size.control.sm, TypeRole::Caption, text.normal),
         };
         let height = if key.bar { cx.control().height } else { height };

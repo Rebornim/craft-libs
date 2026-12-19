@@ -88,6 +88,8 @@ pub struct SliderFieldStyle {
     row: f32,
     /// The width of a stacked row with no more room offered: the same for every row, so a column of rows lines up.
     width: f32,
+    /// The least width an inline slider asks for beside a plain strong value, so its label keeps beside it.
+    least: Option<f32>,
 }
 
 /// A caption and number field over a full-width slider, on one value. A drag on the slider, a step key, typing in the field or a
@@ -745,6 +747,7 @@ impl Component for SliderField<'_> {
             inline_gap: cx.tokens.space.gap.section,
             row: control.height,
             width: control.field,
+            least: (cx.env::<crate::text::NumberLook>() == crate::text::NumberLook::PlainStrong).then_some(cx.tokens.size.length.short * 0.5),
         }
     }
 
@@ -776,7 +779,7 @@ impl Component for SliderField<'_> {
         // so every measure records the size `paint` gives it.
         self.field_size = field;
         match self.layout {
-            SliderFieldLayout::Inline => Vec2::new(slider.x + cx.style.inline_gap + field.x, slider.y.max(field.y)),
+            SliderFieldLayout::Inline => Vec2::new(cx.style.least.map_or(slider.x, |least| slider.x.min(least)) + cx.style.inline_gap + field.x, slider.y.max(field.y)),
             SliderFieldLayout::Stacked => Vec2::new(slider.x.max(cx.style.width), cx.style.row.max(field.y) + cx.gap() + slider.y),
         }
     }
