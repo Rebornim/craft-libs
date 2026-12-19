@@ -321,6 +321,8 @@ pub struct SurfaceLook {
     pub ring: Option<Stateful<StyleColor>>,
     /// The ring width.
     pub ring_width: f32,
+    /// How far the look stands in from the top and bottom of its rect, in points.
+    pub inset_y: f32,
 }
 
 impl SurfaceLook {
@@ -339,6 +341,7 @@ impl SurfaceLook {
             border_replaces_edge: false,
             ring: None,
             ring_width: 0.0,
+            inset_y: 0.0,
         }
     }
 
@@ -390,6 +393,13 @@ impl SurfaceLook {
     pub fn border(mut self, border: Stateful<StyleColor>, width: f32) -> Self {
         self.border = Some(border);
         self.border_width = width;
+        self
+    }
+
+    /// Draws the look `inset` points in from the top and bottom of its rect, so the rows of a list stand apart while
+    /// the pointer still finds one everywhere between them.
+    pub fn inset_y(mut self, inset: f32) -> Self {
+        self.inset_y = inset;
         self
     }
 
@@ -512,6 +522,23 @@ pub enum TrackFill {
     Accent,
     /// The `line.control_edge` groove alone, the thumb the one mark of the value: FilmCraft's.
     Plain,
+}
+
+/// How the popup surface under a menu, an open list or a popover is drawn. An app sets it once at its root
+/// (`RootEnv::values`), or around one opener (`with_env`). Dialogs and drag ghosts keep the theme's popup surface.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, crate::runtime::env::EnvValue, crate::contract::MemoProps)]
+#[env(style)]
+#[non_exhaustive]
+pub enum PopupLook {
+    /// The theme's popup surface.
+    #[default]
+    Theme,
+    /// A card: the theme's fill inside a `line.divider` hairline, its corners set off from the rows' by a chip's pad.
+    /// TextureCraft's.
+    Card,
+    /// The darker `surface.background` inside a `line.control_edge` hairline, with window corners: the menus of a
+    /// panel's own tool row. TextureCraft's.
+    Tool,
 }
 
 /// What a modal layer with a scrim (`Backdrop::Scrim`) paints over the window behind it. An app sets it once at its

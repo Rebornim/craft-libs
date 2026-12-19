@@ -19,8 +19,8 @@ pub enum PickListHeading {
     /// A muted caption (`ListRow::caption_head`), as a menu heads its groups, so a heading does not read like an
     /// option. FilmCraft's.
     Caption,
-    /// The muted caption of [`Caption`](Self::Caption) in italics, so a group's title reads as an aside to its
-    /// options. TextureCraft's.
+    /// The muted title of [`Caption`](Self::Caption) in italics and in its options' size, so it reads as an aside to
+    /// them. TextureCraft's.
     ItalicCaption,
 }
 
@@ -40,8 +40,8 @@ impl PickListHeading {
 pub(super) struct EntryRows<'e, 'l, T> {
     entries: &'e [Entry<T>],
     labels: &'l [Label],
-    /// The options keep a mark column with a check on the chosen one: not under [`ChosenOption::Accent`], whose fill
-    /// alone marks it.
+    /// The options keep a mark column with a check on the chosen one: not under a look whose fill
+    /// alone marks it ([`ChosenOption::marks`]).
     marked: bool,
     /// How a group's heading reads.
     heading: PickListHeading,
@@ -51,13 +51,22 @@ pub(super) struct EntryRows<'e, 'l, T> {
 
 impl<'e, 'l, T> EntryRows<'e, 'l, T> {
     pub(super) fn new(entries: &'e [Entry<T>], labels: &'l [Label], chosen: ChosenOption, heading: PickListHeading) -> Self {
-        EntryRows { entries, labels, marked: chosen != ChosenOption::Accent, heading, large: false }
+        EntryRows { entries, labels, marked: chosen.marks(), heading, large: false }
     }
 
     /// The rows with their options in the large body type when `large`.
     pub(super) fn large(mut self, large: bool) -> Self {
         self.large = large;
         self
+    }
+
+    /// The heading at `at`, an italic one in the options' own size.
+    fn heading_row<'r>(&self, at: usize) -> ListRow<'r> {
+        let row = self.heading.row(self.labels[at].clone());
+        match self.heading {
+            PickListHeading::ItalicCaption => row.role(if self.large { TypeRole::BodyLarge } else { TypeRole::Body }),
+            _ => row,
+        }
     }
 
     /// The row of the entry at `at`: its label, in the entry's hue when it has one, and icon as an option, checked
@@ -76,7 +85,7 @@ impl<'e, 'l, T> EntryRows<'e, 'l, T> {
         let entries: &'e [Entry<T>] = self.entries;
         let entry = &entries[at];
         let Some(value) = entry.value() else {
-            return if entry.is_heading() { self.heading.row(self.labels[at].clone()) } else { ListRow::separator() };
+            return if entry.is_heading() { self.heading_row(at) } else { ListRow::separator() };
         };
         let row = ListRow::new(self.labels[at].clone()).option().enabled(entry.is_enabled());
         let row = if self.marked { row.check(chosen == Some(at)) } else { row };

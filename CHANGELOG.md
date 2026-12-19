@@ -170,6 +170,9 @@ All crates share the workspace version. See [the versioning policy](docs/version
   pickers' "Mixed". A mixed select now reads that word as its accessible value instead of an empty one.
 - `Button::read_only_look` keeps a disabled button's enabled look, for an action of something read-only that says so
   itself. The button still reports disabled and takes no press; without the flag nothing changes.
+- `style::PopupLook` draws menus, open lists and popovers as a card with a hairline edge, or as a tool row's darker menu.
+  `ChosenOption::Tint` no longer keeps a mark column, and an `ItalicCaption` heading reads in its options' size. The
+  defaults are unchanged.
 - `menu::MenuRowLook::Plate` rounds the menu highlight, sets headings over the icons and greys unavailable rows in the
   muted ink; `menu::MenuGutters::Start` keeps the start slot in every menu. Both are opt-in.
 - `menu::MenuRows` sets how high and how large menu rows read, at the root or around one menu; the default is
