@@ -1377,7 +1377,7 @@ impl<K: Clone + Eq + Hash + Send + Sync + std::fmt::Debug + 'static> Collection 
             departed,
         };
         // The icon tabs of a settings popup stand apart
-        let popup = self.panel_look == super::PanelTabLook::Standing && cx.env.get::<crate::text::NumberLook>() == crate::text::NumberLook::PlainFlush;
+        let popup = self.panel_look == super::PanelTabLook::Standing && cx.env().get::<crate::text::NumberLook>() == crate::text::NumberLook::PlainFlush;
         let gap = if popup { 6.0 } else { tab_gap(self.kind, self.width, look, cx.tokens) };
         let measuring = crate::runtime::measure::active(cx.frame_ctx());
         let trail = strip_trail(self.kind, cx.tokens, self.trailing.len());
