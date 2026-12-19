@@ -17,6 +17,11 @@ Opt-in looks for a property sheet. Every default stays as it was.
   let an inline `SliderField` shrink, so its label stays beside it. `StackedSliderLook::Close` brings a stacked field's
   slider up to its caption.
 - `ChoiceLook::{Button, Outline}`: smaller check boxes and radio buttons, filled as a button or outlined in a quiet ink.
+### craft-ui: a compact passing toast
+
+- `PassingToast::Compact`, an opt-in look: a passing toast is a small card in the panel's colours, edged in its tone, with
+  its text alone. It leaves by its timeout. A toast with no timeout or with progress keeps its close glyph, and a decision
+  card is unchanged.
 
 ### craft-audio: check a WAV file from its header alone
 
