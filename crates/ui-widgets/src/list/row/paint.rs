@@ -193,13 +193,14 @@ impl ListRow<'_> {
             }
             None => self.first.take(),
         };
+        let bare: Vec<bool> = std::iter::once(false).chain(self.extras.iter().map(|extra| extra.bare)).collect();
         let mut paints = first.into_iter().map(Some).chain(self.extras.iter_mut().map(|extra| extra.paint.take()));
         for (at, thumb) in rects.iter().enumerate() {
             if let Some(Some(paint)) = paints.next() {
                 let _ = ui.child(("thumb", at), thumb.shrink(frame), RowThumb::new(paint));
             }
             // The frame is the slot's square edge, and the picture fills the slot inside it.
-            if at > 0 || first_framed.get() {
+            if !bare.get(at).copied().unwrap_or(false) && (at > 0 || first_framed.get()) {
                 ui.draw().stroke(&PaintShape::Rect(*thumb, CornerRadius::ZERO), StrokeWidth::Thin, style.thumb_frame);
             }
         }

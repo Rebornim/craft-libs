@@ -747,7 +747,7 @@ impl Component for SliderField<'_> {
             inline_gap: cx.tokens.space.gap.section,
             row: control.height,
             width: control.field,
-            least: (cx.env::<crate::text::NumberLook>() == crate::text::NumberLook::PlainStrong).then_some(cx.tokens.size.length.short * 0.5),
+            least: cx.env::<crate::text::NumberLook>().flush().then_some(cx.tokens.size.length.short * 0.5),
         }
     }
 

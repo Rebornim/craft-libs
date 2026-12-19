@@ -300,8 +300,7 @@ fn paint_mask_slot(painter: &ContentPainterCx<'_>, rect: Rect) {
 /// The empty mask slot as a small outlined box in the middle of its place.
 fn paint_quiet_mask_slot(painter: &ContentPainterCx<'_>, rect: Rect) {
     let tokens = painter.style_cx().tokens;
-    let side = tokens.size.icon.md.min(rect.width());
-    let at = Rect::from_center_size(rect.center(), vec2(side, side)).round_to_pixels(painter.pixels_per_point());
+    let at = rect.round_to_pixels(painter.pixels_per_point());
     let line = egui::Stroke::new(tokens.stroke.thin, egui::Color32::from(craft_theme::Srgba::from(tokens.color.line.control_edge)));
     painter.painter.rect_stroke(at, tokens.shape.radius.sm, line, egui::StrokeKind::Inside);
 }
@@ -614,7 +613,8 @@ fn layer_row<'r, T: LayerTree>(cx: &'r PanelContext<'r, T>, id: &T::Id) -> ListR
         // on it opens the row menu at the mask (body/map.rs, `LayerInfo::is_mask_slot`).
         if info.shows_mask_slot() {
             let target = ThumbTarget::Extra(masks_from + info.masks.len());
-            row = row.extra_thumb(if cx.quiet_mask_slot { paint_quiet_mask_slot } else { paint_mask_slot }).thumb_name(target, words.add_mask.clone(), None).thumb_button(target, None);
+            row = if cx.quiet_mask_slot { row.extra_thumb_mark(paint_quiet_mask_slot) } else { row.extra_thumb(paint_mask_slot) };
+            row = row.thumb_name(target, words.add_mask.clone(), None).thumb_button(target, None);
         }
         if active && !bar {
             match cx.selection.target {

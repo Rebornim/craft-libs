@@ -477,7 +477,7 @@ impl Component for Slider<'_> {
                 .least_width(control.height),
             focus: cx.focus_look(),
             mark_text: track::mark_text(cx),
-            track: cx.track(),
+            track: if cx.env::<KnobLook>() == KnobLook::Ring { track::fine(cx) } else { cx.track() },
             space: MarkSpace::new(cx),
             knob,
             shape,

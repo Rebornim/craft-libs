@@ -367,6 +367,7 @@ impl ListRow<'_> {
     pub(super) fn thumb_sizes(&self, sizes: &Sizes) -> Vec<Vec2> {
         let first = self.thumb_size(sizes);
         let extra = |thumb: &Thumb<'_>| match self.fit {
+            _ if thumb.bare => Vec2::splat(sizes.icon + sizes.tight),
             Some(fit) => sizes.fitted(self.thumb, thumb.aspect.unwrap_or(fit), self.thumb_scale),
             None => first,
         };

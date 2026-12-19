@@ -329,7 +329,7 @@ impl Component for Disclosure<'_> {
         if cx.env.get::<DisclosureLook>() == DisclosureLook::Chevron {
             let glyph = DisclosureGlyph { open, ..DisclosureGlyph::dropdown_form() };
             let points = glyph.turned(self.turn).path(rect, cx.env.direction());
-            ui.draw().stroke_path(points, StrokeWidth::Medium, cx.resolve(&cx.style.glyph.color));
+            ui.draw().stroke_path(points, StrokeWidth::Thin, cx.resolve(&cx.style.glyph.color));
             return;
         }
         let points = DisclosureGlyph::new(open).turned(self.turn).path(rect, cx.env.direction());

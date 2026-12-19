@@ -139,12 +139,19 @@ pub enum NumberLook {
     Plain,
     /// [`Plain`](NumberLook::Plain) in the emphasised body text: a property sheet's values.
     PlainStrong,
+    /// [`Plain`](NumberLook::Plain) with the value's last figure at the field's very end, with no padding after it.
+    PlainFlush,
 }
 
 impl NumberLook {
     /// Whether the value reads as text at the field's end, with no box at rest.
     pub(crate) const fn plain(self) -> bool {
-        matches!(self, NumberLook::Plain | NumberLook::PlainStrong)
+        matches!(self, NumberLook::Plain | NumberLook::PlainStrong | NumberLook::PlainFlush)
+    }
+
+    /// Whether the value ends at the field's very end.
+    pub(crate) const fn flush(self) -> bool {
+        matches!(self, NumberLook::PlainStrong | NumberLook::PlainFlush)
     }
 }
 
@@ -1012,7 +1019,7 @@ impl<'a, V: NumberValue + 'static> NumberField<'a, V> {
     fn value_role(&self) -> TypeRole {
         match self.look {
             NumberLook::Centred => TypeRole::Mono,
-            NumberLook::Inline | NumberLook::Plain => TypeRole::Label,
+            NumberLook::Inline | NumberLook::Plain | NumberLook::PlainFlush => TypeRole::Label,
             NumberLook::PlainStrong => TypeRole::BodyStrong,
         }
     }
@@ -1623,7 +1630,7 @@ impl<V: NumberValue + 'static> Component for NumberField<'_, V> {
 
     fn style(cx: &StyleCx<'_>, key: NumberFieldStyleKey<V>) -> NumberStyle {
         let mut field = FieldStyle::at(cx).look(cx, key.field_look);
-        let strong = cx.env::<NumberLook>() == NumberLook::PlainStrong;
+        let strong = cx.env::<NumberLook>().flush();
         if strong {
             // The value ends at the row's end, where the panel's other controls end
             field.metrics.padding.end = 0.0;

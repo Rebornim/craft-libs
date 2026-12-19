@@ -83,6 +83,20 @@ pub(crate) fn ring(cx: &StyleCx<'_>) -> Stateful<SurfaceStyle> {
     Stateful::new(rest).off(States::new(rest, lit, lit, disabled))
 }
 
+/// The track under a hollow knob: a hairline finer than the standard groove, its fill faded toward the panel while
+/// disabled rather than grey.
+pub(crate) fn fine(cx: &StyleCx<'_>) -> TrackLook {
+    let colors = &cx.tokens.color;
+    let mut look = cx.track();
+    look.thickness = (look.thickness - cx.tokens.stroke.thin).max(cx.tokens.stroke.thin);
+    if cx.env::<crate::style::TrackFill>() == crate::style::TrackFill::Accent {
+        let (accent, panel) = (cx.color(colors.accent.indicator), cx.color(colors.surface.panel));
+        let faded = cx.color(Rgba::from(craft_theme::Mix::mix(accent.egui(), panel.egui(), 0.5)));
+        look.filled = Stateful::new(accent).off(States::new(accent, accent, accent, faded));
+    }
+    look
+}
+
 /// A slider's thumb over a picture: a round dot in the picture's ink (`text.on_picture`) with no edge or shadow. Disabled
 /// it takes the disabled text colour.
 pub(crate) fn dot(cx: &StyleCx<'_>) -> Stateful<SurfaceStyle> {

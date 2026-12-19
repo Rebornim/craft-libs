@@ -1608,6 +1608,13 @@ fn measure_layer_ui(ui: &mut Ui, layer: areas::Layer, body_rect: Rect) -> Box<Ui
     Box::new(alloc::child(ui, UiBuilder::new().layer_id(layer).max_rect(body_rect)))
 }
 
+/// `clip` with the side padding where the env lets paint reach over it ([`label::SidePaint`]).
+fn bleeding(env: &Env, clip: Rect) -> Rect {
+    let bleeds = env.values.get::<label::SidePaint>() == label::SidePaint::Bleeds;
+    let side = if bleeds { env.tokens.tokens().space.pad.regular } else { 0.0 };
+    clip.expand2(Vec2::new(side, 0.0))
+}
+
 /// The body region's `Ui` at `at` in `parent`, with the gap between its children and the clip of an opening body. It
 /// lives on the heap: the body's children run in it.
 fn body_ui(run: &BodyRun<'_>, parent: &mut Ui, at: Rect) -> Box<Ui> {
@@ -1621,7 +1628,7 @@ fn body_ui(run: &BodyRun<'_>, parent: &mut Ui, at: Rect) -> Box<Ui> {
         body_ui.set_clip_rect(clip.intersect(body_ui.clip_rect()));
     }
     if run.view_clip {
-        body_ui.set_clip_rect(at.intersect(body_ui.clip_rect()));
+        body_ui.set_clip_rect(bleeding(&run.env, at).intersect(body_ui.clip_rect()));
     }
     body_ui
 }
@@ -2275,7 +2282,7 @@ impl BodyHooks<'_> {
         let max = Rect::from_min_size(Pos2::new(min_x, seen.min.y - y), Vec2::new(width, height));
         let layout_of = *body_ui.layout();
         let mut region_ui = alloc::child(body_ui, UiBuilder::new().scope_id(sub(id, "scroll_region")).layout(layout_of).max_rect(max));
-        region_ui.set_clip_rect(shows.intersect(body_ui.clip_rect()));
+        region_ui.set_clip_rect(bleeding(&run.env, shows).intersect(body_ui.clip_rect()));
         // The view this pass shows, where this run lays the content out.
         let shown = self.view_offset;
         let shift = Vec2::new(
