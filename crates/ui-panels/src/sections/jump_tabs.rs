@@ -118,7 +118,7 @@ impl<'a, K: Clone + Eq + Hash + Debug + Send + Sync + 'static> JumpTabs<'a, K> {
             let pinned = body.memory::<Option<Pinned<K>>>().clone();
             let lit = match pinned {
                 Some(pin) if gliding || pin.at.is_none_or(|at| at == offset) => Some(pin.key),
-                _ => in_view.clone(),
+                _ => in_view.clone().or_else(|| sections.first().map(|section| section.key.clone())),
             };
             let source = keyed(sections, |section: &JumpSection<K>| section.key.clone());
             // Panel tabs: a section cannot be closed. Titled tabs shrink to their first letters, then leave the row for
