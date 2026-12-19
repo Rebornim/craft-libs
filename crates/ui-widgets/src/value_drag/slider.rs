@@ -465,8 +465,13 @@ impl Component for Slider<'_> {
             (track::knob(cx, KnobShape::Tab), track::tab_size(cx, key.axis), KnobShape::Tab)
         } else {
             let shape = cx.tokens.shape.knob;
-            let knob = if cx.env::<KnobLook>() == KnobLook::Ring { track::ring(cx) } else { track::knob(cx, shape) };
-            (knob, track::knob_size(cx, key.axis), shape)
+            let size = track::knob_size(cx, key.axis);
+            if cx.env::<KnobLook>() == KnobLook::Ring {
+                // A ring is hollow, so it takes a little more room than a solid knob to read as one
+                (track::ring(cx), size + Vec2::splat(cx.tokens.stroke.thin), shape)
+            } else {
+                (track::knob(cx, shape), size, shape)
+            }
         };
         let mut cap = knob.clone();
         cap.off.pressed.fill = cx.color(cx.tokens.color.accent.indicator).egui();
