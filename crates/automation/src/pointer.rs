@@ -608,7 +608,7 @@ fn command(method: &str, params: &Value) -> Option<(String, Value, usize)> {
         return None;
     }
     let id = ["command", "id", "name"].iter().find_map(|key| params.get(*key).and_then(Value::as_str))?;
-    if reads(id) {
+    if reading_word(id) {
         return None;
     }
     let inner = params.get("params").or_else(|| params.get("arguments")).cloned().unwrap_or(Value::Null);
@@ -617,7 +617,7 @@ fn command(method: &str, params: &Value) -> Option<(String, Value, usize)> {
 
 /// Whether a command only reads: its last part is a reading word alone or one that starts a longer name
 /// (`find`, `getSize`), not a word that merely begins with one (`reading`, `information`)
-fn reads(id: &str) -> bool {
+fn reading_word(id: &str) -> bool {
     let last = id.rsplit('.').next().unwrap_or(id);
     ["inspect", "list", "get", "find", "describe", "info", "read", "query", "measure"].iter().any(|word| {
         last.get(..word.len()).is_some_and(|head| head.eq_ignore_ascii_case(word))
@@ -1925,15 +1925,15 @@ const DROP: &[(bool, &[(f32, f32)])] = &[(
 pub(crate) mod tests {
     use craft_ui::testing::trial;
 
-    use super::{ascii, reads};
+    use super::{ascii, reading_word};
 
     #[trial]
     fn only_a_reading_word_makes_a_command_a_read() {
         for id in ["text.find", "shape.getBounds", "slides.list", "doc.inspect", "deck.readMeta"] {
-            assert!(reads(id), "{id} only reads");
+            assert!(reading_word(id), "{id} only reads");
         }
         for id in ["view.reading", "insert.information", "shape.fill", "slide.listen"] {
-            assert!(!reads(id), "{id} changes something");
+            assert!(!reading_word(id), "{id} changes something");
         }
     }
 
