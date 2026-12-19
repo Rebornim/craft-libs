@@ -2,8 +2,9 @@
 
 use craft_theme::{Contrast, Mode};
 use craft_ui::buttons::Button;
-use craft_ui::contract::{Bind, Show as _, ShowContainer as _};
-use craft_ui::display::Text;
+use craft_ui::contract::{Bind, Role, Show as _, ShowContainer as _, Trigger};
+use craft_ui::display::{Divider, Text};
+use craft_ui::menu::{Menu, MenuItem};
 use craft_ui::popover::Popover;
 use craft_ui::style::PopupLook;
 use craft_ui::testing::{Fixture, trial};
@@ -48,4 +49,33 @@ fn each_popup_look_draws_a_surface_of_its_own() {
     assert_eq!(fills(&card), fills(&theme), "a card keeps the theme's fill");
     assert_ne!(edges(&card), edges(&theme), "and has another edge");
     assert_ne!(fills(&tool), fills(&theme), "a tool menu has a fill of its own");
+    let picker = surface(PopupLook::Picker);
+    assert_eq!(fills(&picker), fills(&theme), "a picker keeps the theme's fill");
+    assert_ne!(edges(&picker), edges(&card), "its edge is a control's, not a card's");
+}
+
+/// A card counts its edge into the padding beside its rows and gives its separators more room.
+#[trial]
+fn a_card_sets_its_rows_further_in_and_its_groups_further_apart() {
+    let measure = |look: PopupLook| {
+        let mut fixture = Fixture::new(|ui| {
+            let button = Button::new("Open").show(ui);
+            Menu::new("Actions").opened_by(&button, Trigger::Click).show(ui, |ui, _| {
+                MenuItem::new("Cut").show(ui);
+                Divider::horizontal().show(ui);
+                MenuItem::new("Paste").show(ui);
+            });
+        });
+        fixture.root_value(look);
+        fixture.settle();
+        let button = fixture.by_label("Open").expect("the button");
+        fixture.click(&button);
+        fixture.settle();
+        let menu = fixture.by_role(Role::MENU).first().map(|menu| menu.rect).expect("the menu is open");
+        let (cut, paste) = (fixture.by_label("Cut").expect("a row").rect, fixture.by_label("Paste").expect("a row").rect);
+        (cut.left() - menu.left(), paste.top() - cut.bottom())
+    };
+    let (theme, card) = (measure(PopupLook::Theme), measure(PopupLook::Card));
+    assert!(card.0 > theme.0, "the rows stand further in: {card:?} against {theme:?}");
+    assert!(card.1 > theme.1, "the groups stand further apart: {card:?} against {theme:?}");
 }
