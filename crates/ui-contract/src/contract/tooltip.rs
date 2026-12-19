@@ -533,6 +533,11 @@ const CARD_RADIUS: u8 = 8;
 const CARD_TEXT: f32 = 13.0;
 /// The least height of a [`TipLook::Card`]: one line of its text and the air above and below.
 const CARD_HEIGHT: f32 = 28.0;
+/// The soft shadow under a [`TipLook::Card`]: how far down it falls, how far it spreads, and its strength on a dark
+/// and on a light card.
+const CARD_SHADOW_DROP: i8 = 4;
+const CARD_SHADOW_BLUR: u8 = 14;
+const CARD_SHADOW_ALPHA: [u8; 2] = [120, 60];
 
 /// The look of a tooltip card.
 ///
@@ -553,6 +558,8 @@ pub struct TipStyle {
     below: f32,
     /// The text's size against a label's.
     text_scale: f32,
+    /// The strength of the card's own shadow, 0 for the one its surface brings.
+    shadow_alpha: u8,
 }
 
 impl TipStyle {
@@ -600,6 +607,18 @@ impl TipStyle {
     /// surface under it.
     fn paint_card(&self, ui: &super::PaintUi<'_>, rect: Rect, run: &TextRun<'_>) {
         let state = crate::style::StateSet::default();
+        if self.shadow_alpha > 0 {
+            let shadow = egui::Shadow {
+                offset: [0, CARD_SHADOW_DROP],
+                blur: CARD_SHADOW_BLUR,
+                spread: 0,
+                color: egui::Color32::from_black_alpha(self.shadow_alpha),
+            };
+            // The shadow falls outside the card's own rect
+            let reach = f32::from(CARD_SHADOW_BLUR) + f32::from(CARD_SHADOW_DROP);
+            let painter = ui.ui.painter().with_clip_rect(rect.expand(reach));
+            painter.add(shadow.as_shape(rect, self.surface.radius));
+        }
         ui.draw().surface_look(rect, &self.surface, &state);
         let ink = super::steps::surface_ink(Some(&self.surface), &state, ui.ink);
         let draw = crate::primitives::Draw::new(
@@ -647,17 +666,21 @@ impl Component for TipText<'_> {
 
     fn style(cx: &StyleCx<'_>, _: TipTextStyleKey) -> TipStyle {
         let fill = StyleColor(cx.surface(SurfaceKind::Popup).fill);
-        let surface = SurfaceLook::new(Stateful::new(fill)).kind(SurfaceKind::Popup);
+        let plain = SurfaceLook::new(Stateful::new(fill));
         let control = cx.control().metrics();
-        let (surface, card, text_scale) = match cx.env::<TipLook>() {
-            TipLook::Control => (surface, control, 1.0),
+        let (surface, card, text_scale, shadow_alpha) = match cx.env::<TipLook>() {
+            TipLook::Control => (plain.kind(SurfaceKind::Popup), control, 1.0, 0),
             TipLook::Card => {
                 let mut card = control.padding(craft_behavior::Insets::new(CARD_PAD.x, CARD_PAD.x, CARD_PAD.y, CARD_PAD.y));
                 card.min_size.y = CARD_HEIGHT;
-                (surface.radius(egui::CornerRadius::same(CARD_RADIUS)), card, CARD_TEXT / cx.tokens.typography.label.size)
+                let edge = Stateful::new(cx.color(cx.tokens.color.line.divider));
+                let surface = plain.radius(egui::CornerRadius::same(CARD_RADIUS)).border(edge, 1.0);
+                let [dark, light] = CARD_SHADOW_ALPHA;
+                let alpha = if fill.egui().intensity() < 0.5 { dark } else { light };
+                (surface, card, CARD_TEXT / cx.tokens.typography.label.size, alpha)
             }
         };
-        TipStyle { surface, card, metrics: Metrics::new(), below: cx.tokens.size.hit.target, text_scale }
+        TipStyle { surface, card, metrics: Metrics::new(), below: cx.tokens.size.hit.target, text_scale, shadow_alpha }
     }
 
     fn measure(&mut self, cx: &super::MeasureCx<'_, Self>) -> Vec2 {
