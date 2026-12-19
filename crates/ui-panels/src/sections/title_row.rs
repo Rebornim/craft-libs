@@ -51,6 +51,14 @@ pub enum HeaderStrength {
     /// A section heading on a filled band across the section's width: the caption role in capitals, in the normal
     /// ink, a small control high, with no rule. A node inspector's sections ("PARAMETERS").
     Band,
+    /// A property sheet's section heading on a full-width band darker than the panel: emphasised body text as written, a
+    /// panel header high, with no rule. Its section's disclosure is a chevron at the end edge, after the controls.
+    Sheet,
+    /// A foldable group's heading among a panel's controls: body text as written, in the normal ink and weight, with no
+    /// rule and no band.
+    Plain,
+    /// A property sheet's group heading: emphasised body text in capitals, with no rule and no band.
+    Capitals,
 }
 
 impl HeaderStrength {
@@ -59,7 +67,11 @@ impl HeaderStrength {
     pub(crate) const fn ruled(self) -> bool {
         !matches!(
             self,
-            HeaderStrength::Caption | HeaderStrength::Subheading | HeaderStrength::Quiet | HeaderStrength::Overline | HeaderStrength::Band
+            HeaderStrength::Caption | HeaderStrength::Subheading | HeaderStrength::Quiet | HeaderStrength::Overline
+                | HeaderStrength::Band
+                | HeaderStrength::Sheet
+                | HeaderStrength::Capitals
+                | HeaderStrength::Plain
         )
     }
 }
@@ -466,6 +478,11 @@ impl<'a> TitleRow<'a> {
         }
     }
 
+    /// Whether the section draws the disclosure's chevron at its end edge, so the lead takes no room here.
+    fn ends_with_chevron(&self) -> bool {
+        self.strength == HeaderStrength::Sheet && self.lead() == Lead::Disclosure
+    }
+
     /// Whether the gate is the end switch: its look asks for one, or the disclosure holds the lead slot.
     fn gate_switch(&self) -> bool {
         self.gate.is_some() && self.lead() != Lead::Check
@@ -499,7 +516,13 @@ impl<'a> TitleRow<'a> {
 
     /// The width of the lead's slot: a disclosure's glyph takes the icon side, a check the row's height.
     fn lead_side(&self, row: f32, icon: f32) -> f32 {
-        if self.lead() == Lead::Disclosure { icon } else { row }
+        if self.ends_with_chevron() {
+            0.0
+        } else if self.lead() == Lead::Disclosure {
+            icon
+        } else {
+            row
+        }
     }
 
     /// The width of the end switch's part, `None` when the gate is not the end switch: the switch face's own measure.
@@ -512,7 +535,7 @@ impl<'a> TitleRow<'a> {
     fn place(&self, row: Rect, mut band: Flow, cx: &PartsCx<'_, Self>) -> Placed {
         // A disclosure's glyph sits a gap before the title, as a title's own icon does; the gap is part of the title band,
         // so a click beside the glyph toggles too.
-        if self.lead() == Lead::Disclosure {
+        if self.lead() == Lead::Disclosure && !self.ends_with_chevron() {
             band = band.take_start(cx.gap()).1;
         }
         let side = cx.style.icon.side;
@@ -625,7 +648,7 @@ impl Component for TitleRow<'_> {
 
     fn style(cx: &StyleCx<'_>, key: TitleRowStyleKey) -> TitleRowStyle {
         let text = &cx.tokens.color.text;
-        let text_row = !key.strength.ruled() && key.strength != HeaderStrength::Band && cx.env::<QuietTitleRow>() == QuietTitleRow::Text;
+        let text_row = !key.strength.ruled() && !matches!(key.strength, HeaderStrength::Band | HeaderStrength::Sheet | HeaderStrength::Capitals | HeaderStrength::Plain) && cx.env::<QuietTitleRow>() == QuietTitleRow::Text;
         let quiet = if text_row { cx.tokens.size.row.text } else { cx.control().height };
         let rows = cx.env::<SectionHeaderLook>() == SectionHeaderLook::Row;
         let row_look = key.strength == HeaderStrength::Section && rows;
@@ -641,6 +664,8 @@ impl Component for TitleRow<'_> {
             HeaderStrength::Quiet => (quiet, TypeRole::Caption, text.muted),
             HeaderStrength::Bar => (cx.tokens.size.row.text, TypeRole::Label, text.normal),
             HeaderStrength::Overline => (quiet, TypeRole::Caption, text.faint),
+            HeaderStrength::Sheet | HeaderStrength::Capitals => (cx.tokens.size.panel_header, TypeRole::BodyStrong, text.normal),
+            HeaderStrength::Plain => (cx.control().height, TypeRole::Label, text.normal),
             HeaderStrength::Band => (cx.tokens.size.control.sm, TypeRole::Caption, text.normal),
         };
         let height = if key.bar { cx.control().height } else { height };
@@ -848,6 +873,7 @@ impl Component for TitleRow<'_> {
         }
         match self.lead() {
             Lead::None => {}
+            Lead::Disclosure if self.ends_with_chevron() => {}
             Lead::Disclosure => {
                 let name = self.lead_name.as_ref().map_or_else(|| cx.resolved.label.to_owned(), |name| name.as_str().to_owned());
                 ui.face(LEAD, Disclosure::new(Bind::given(value)).node(false).label(name));
@@ -900,7 +926,7 @@ impl Component for TitleRow<'_> {
             ui.draw().icon(rect, icon);
         }
         let capitals =
-            matches!(self.strength, HeaderStrength::Overline | HeaderStrength::Band).then(|| craft_i18n::to_display_upper(cx.resolved.label));
+            matches!(self.strength, HeaderStrength::Overline | HeaderStrength::Band | HeaderStrength::Capitals).then(|| craft_i18n::to_display_upper(cx.resolved.label));
         let mut title = TextRun::new(capitals.as_deref().unwrap_or(cx.resolved.label)).role(role).elide();
         if matches!(self.strength, HeaderStrength::Caption | HeaderStrength::Quiet | HeaderStrength::Overline | HeaderStrength::Band) {
             title = title.color(cx.resolve(&cx.style.text.color));

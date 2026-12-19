@@ -137,6 +137,22 @@ pub enum NumberLook {
     /// The run of [`Inline`](NumberLook::Inline) at the field's end with no box at rest: the frame and fill show only
     /// while the field has focus, as a value read beside a slider.
     Plain,
+    /// [`Plain`](NumberLook::Plain) in the emphasised body text: a property sheet's values.
+    PlainStrong,
+    /// [`Plain`](NumberLook::Plain) with the value's last figure at the field's very end, with no padding after it.
+    PlainFlush,
+}
+
+impl NumberLook {
+    /// Whether the value reads as text at the field's end, with no box at rest.
+    pub(crate) const fn plain(self) -> bool {
+        matches!(self, NumberLook::Plain | NumberLook::PlainStrong | NumberLook::PlainFlush)
+    }
+
+    /// Whether the value ends at the field's very end.
+    pub(crate) const fn flush(self) -> bool {
+        matches!(self, NumberLook::PlainStrong | NumberLook::PlainFlush)
+    }
 }
 
 /// What a number field's width holds.
@@ -274,6 +290,8 @@ pub struct NumberStyle {
     handle: Stateful<StyleColor>,
     /// The width of one number cell at the control's size (`size.length.number`), padding included.
     cell: f32,
+    /// The least width of the cell: half of it for a plain strong value, which shows no box.
+    least: f32,
     /// The popup slider track length between the centres of the end thumbs.
     popup_slider_travel: f32,
 }
@@ -884,7 +902,7 @@ impl<'a, V: NumberValue + 'static> NumberField<'a, V> {
         // run starts at the field's start, the plain run ends at its end.
         let centred = self.look == NumberLook::Centred;
         self.options.centred = centred && !self.is_percent();
-        self.options.end_aligned = (centred && self.is_percent()) || self.look == NumberLook::Plain;
+        self.options.end_aligned = (centred && self.is_percent()) || self.look.plain();
         self.options.mono = centred;
         if !centred {
             self.options.role = self.value_role();
@@ -1001,7 +1019,8 @@ impl<'a, V: NumberValue + 'static> NumberField<'a, V> {
     fn value_role(&self) -> TypeRole {
         match self.look {
             NumberLook::Centred => TypeRole::Mono,
-            NumberLook::Inline | NumberLook::Plain => TypeRole::Label,
+            NumberLook::Inline | NumberLook::Plain | NumberLook::PlainFlush => TypeRole::Label,
+            NumberLook::PlainStrong => TypeRole::BodyStrong,
         }
     }
 
@@ -1610,7 +1629,12 @@ impl<V: NumberValue + 'static> Component for NumberField<'_, V> {
     type Output = NumberOutput<V>;
 
     fn style(cx: &StyleCx<'_>, key: NumberFieldStyleKey<V>) -> NumberStyle {
-        let field = FieldStyle::at(cx).look(cx, key.field_look);
+        let mut field = FieldStyle::at(cx).look(cx, key.field_look);
+        let strong = cx.env::<NumberLook>().flush();
+        if strong {
+            // The value ends at the row's end, where the panel's other controls end
+            field.metrics.padding.end = 0.0;
+        }
         let mut surface = field.surface.clone();
         if key.status_zoom {
             surface.kind = None;
@@ -1621,7 +1645,7 @@ impl<V: NumberValue + 'static> Component for NumberField<'_, V> {
             if let Some(border) = &mut surface.border {
                 border.off = States::new(clear, clear, clear, clear);
             }
-        } else if cx.env::<NumberLook>() == NumberLook::Plain {
+        } else if cx.env::<NumberLook>().plain() {
             // The box shows while the field has focus, in an edit; at rest the value is text on the panel.
             let clear = cx.color(Rgba::TRANSPARENT);
             surface.kind = None;
@@ -1643,6 +1667,7 @@ impl<V: NumberValue + 'static> Component for NumberField<'_, V> {
             ),
             handle: Stateful::new(handle).off(States::new(handle, handle, handle, cx.color(cx.tokens.color.text.disabled))),
             cell: cx.control().number,
+            least: if strong { cx.control().number * 0.5 } else { cx.control().number },
             popup_slider_travel: {
                 // Match the default Slider thumb, including the dot used over a picture.
                 let thumb_width = if cx.env::<crate::buttons::ControlPlace>() == crate::buttons::ControlPlace::OverPicture {
@@ -1723,7 +1748,7 @@ impl<V: NumberValue + 'static> Component for NumberField<'_, V> {
         }
         let field = cx.style.field.metrics();
         let cell = cx.style.cell - field.padding.start - field.padding.end;
-        Vec2::new((value.min(cell) + beside).max(cell), text.y)
+        Vec2::new((value.min(cell) + beside).max(cell.min(cx.style.least)), text.y)
     }
 
     fn parts(&mut self, _: Rect, cx: &mut PartsCx<'_, Self>) {

@@ -157,6 +157,19 @@ pub enum LinkLabelInk {
     Neutral,
 }
 
+/// Whether a scrolled body's paint may reach over its side padding, as a property sheet's bands do. An app sets it for
+/// the panel it wraps (`with_env`).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, crate::runtime::env::EnvValue, crate::contract::MemoProps)]
+#[env(style)]
+#[non_exhaustive]
+pub enum SidePaint {
+    /// The body's paint ends at its sides.
+    #[default]
+    Clipped,
+    /// The body's paint may reach over the side padding.
+    Bleeds,
+}
+
 /// Where a one-line link label ([`SideLabel::link`]) draws its underline. An app sets it once at its root
 /// (`RootEnv::values`); the default is `Edge`. Neither changes the label's rect.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, crate::runtime::env::EnvValue, crate::contract::MemoProps)]

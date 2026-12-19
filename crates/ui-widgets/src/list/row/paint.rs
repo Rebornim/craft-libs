@@ -13,7 +13,7 @@ use crate::controls::disclosure::Disclosure;
 use crate::list::toggle::{ToggleFace, ToggleState};
 use crate::notices::tone_icon;
 use crate::primitives::{ContentPainterCx, DocText, Draw, IconSpec, PaintShape, RectSide, RuleKind, Span, StrokeWidth, TextRun, Wrap};
-use crate::style::{DataColor, Flags, GlyphRole, Ink, State, StateMix, StateSet, StyleColor};
+use crate::style::{DataColor, Flags, GlyphRole, State, StateMix, StateSet, StyleColor};
 use craft_behavior::{Flow, IconId, Mixed, PartRef};
 use craft_theme::{ControlSize, Rgba, Stateful, States, over};
 use egui::{CornerRadius, Pos2, Rect, Vec2};
@@ -156,8 +156,14 @@ impl ListRow<'_> {
                         // not flip keeps the disabled ink its state gives it.
                         let toned =
                             toggle.state == ToggleState::On && toggle.on_tone != craft_theme::variant::Tone::Neutral && !self.toggle_closed(toggle);
-                        let spec = if toggle.fill.is_some() {
-                            spec.ink(Ink::OnDark)
+                        let spec = if let Some(fill) = toggle.fill {
+                            // A host fill can be pale or translucent. Choose ink against the colour actually drawn.
+                            let row_fill = Rgba::from(cx.resolve(&cx.style.surface.fill).egui());
+                            spec.color(ui.with_style(cx.resolved.variant, |scx| {
+                                let row = over(row_fill, Rgba::from(scx.surface(cx.env.surface()).fill));
+                                let background = over(Rgba::from(fill.0), row);
+                                scx.ink_on(DataColor::new(scx.color(background).egui()))
+                            }))
                         } else if toned {
                             spec.color(cx.resolve(&ui.with_style(cx.resolved.variant, |scx| row_ink_of(scx, scx.tone(toggle.on_tone), form))))
                         } else {
@@ -187,13 +193,14 @@ impl ListRow<'_> {
             }
             None => self.first.take(),
         };
+        let bare: Vec<bool> = std::iter::once(false).chain(self.extras.iter().map(|extra| extra.bare)).collect();
         let mut paints = first.into_iter().map(Some).chain(self.extras.iter_mut().map(|extra| extra.paint.take()));
         for (at, thumb) in rects.iter().enumerate() {
             if let Some(Some(paint)) = paints.next() {
                 let _ = ui.child(("thumb", at), thumb.shrink(frame), RowThumb::new(paint));
             }
             // The frame is the slot's square edge, and the picture fills the slot inside it.
-            if at > 0 || first_framed.get() {
+            if !bare.get(at).copied().unwrap_or(false) && (at > 0 || first_framed.get()) {
                 ui.draw().stroke(&PaintShape::Rect(*thumb, CornerRadius::ZERO), StrokeWidth::Thin, style.thumb_frame);
             }
         }

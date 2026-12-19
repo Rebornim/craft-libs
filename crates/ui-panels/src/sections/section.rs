@@ -5,6 +5,7 @@ use super::group_box::SECTION_LEVEL;
 use super::stack::StackSlot;
 use super::title_row::{GateLook, HeaderAction, HeaderStrength, MenuRows, TitleRow};
 use super::words::SectionWords;
+use crate::controls::disclosure::Disclosure;
 use crate::contract::overlay::Popup;
 use crate::contract::{
     Access, Bind, BindMut, BodyCx, Collapse, Common, Component, Container, ContainerProps, Cx, DragBand, Edit as _, Gap, HeaderRegion, Outcome, Pad,
@@ -214,12 +215,23 @@ impl<'a> Section<'a> {
     #[must_use]
     pub fn strength(mut self, strength: HeaderStrength) -> Self {
         self.strength = strength;
-        let band = strength == HeaderStrength::Band;
+        let band = matches!(strength, HeaderStrength::Band | HeaderStrength::Sheet);
+        let fill = if strength == HeaderStrength::Sheet { BandFill::Deep } else { BandFill::Surface(SurfaceKind::Canvas) };
         self.update_header(|mut header| {
-            header.fill = band.then_some(BandFill::Surface(SurfaceKind::Canvas));
-            header.inset = if band { Pad::Control } else { Pad::None };
+            header.fill = band.then_some(fill);
+            // A sheet's chevron stands in the trailing region
+            header = if strength == HeaderStrength::Sheet { header.trailing(true).gap(Gap::Item) } else { header };
+            // A sheet's band runs past the rows to the panel's sides, so its content lines up with theirs
+            header.inset = if strength == HeaderStrength::Band { Pad::Control } else { Pad::None };
             header.rule_above(strength.ruled())
         });
+        self
+    }
+
+    /// The header carries the rule of a boundary between panel sections, whatever its weight.
+    #[must_use]
+    pub fn ruled_header(mut self) -> Self {
+        self.update_header(|header| header.rule_above(true));
         self
     }
 
@@ -297,6 +309,16 @@ impl Container for Section<'_> {
     fn controls(&mut self, ui: &mut Ui, cx: &mut BodyCx<'_>) {
         if let Some(controls) = self.controls.as_mut() {
             controls(ui, cx);
+        }
+        // A sheet's disclosure stands at the end edge, after the controls: a chevron, down while open
+        if self.strength == HeaderStrength::Sheet && self.collapsible {
+            let now = *cx.open_and_gate().0;
+            let title = cx.env.resolve(&cx.label()).as_str().to_owned();
+            let mut shown = now;
+            Disclosure::new(Bind::bound(&mut shown)).label(title).show(ui);
+            if shown != now {
+                *cx.open_and_gate().0 = shown;
+            }
         }
     }
 

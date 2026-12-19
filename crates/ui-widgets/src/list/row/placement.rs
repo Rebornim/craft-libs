@@ -1,7 +1,7 @@
 //! Where a row's parts lie: its sizes, bands and the placement of label, cells and trailing items.
 
 use super::show::{TOGGLE_CELL, named};
-use super::style::{ListRowStyle, ThumbRows, TreeIndent};
+use super::style::{ListRowStyle, ThumbAir, ThumbRows, TreeIndent};
 use super::thumb::{Thumb, ThumbAspect, ThumbSize, ThumbTargetLook, target_at};
 use super::trailing::{TrailingFace, TrailingItem, trailing_run};
 use super::{LabelLeast, LeadAlign, ListRow, ProgressLayout, StripeLook};
@@ -114,7 +114,11 @@ impl Sizes {
                 LabelLeast::Short => small.height,
             },
             thumbs: [thumbs.sm, thumbs.md, thumbs.lg],
-            thumb_pad: if tight { tokens.space.gap.tight } else { tokens.space.gap.stack },
+            thumb_pad: match cx.env::<ThumbAir>().points() {
+                air if air > 0.0 => air,
+                _ if tight => tokens.space.gap.tight,
+                _ => tokens.space.gap.stack,
+            },
             thumb_frame: tokens.stroke.thin,
             // A standard control and the panel padding, as the old `thumb_row_min`.
             thumb_row: if tight { row } else { tokens.size.control.md + tokens.space.pad.regular },
@@ -363,6 +367,7 @@ impl ListRow<'_> {
     pub(super) fn thumb_sizes(&self, sizes: &Sizes) -> Vec<Vec2> {
         let first = self.thumb_size(sizes);
         let extra = |thumb: &Thumb<'_>| match self.fit {
+            _ if thumb.bare => Vec2::splat(sizes.icon + sizes.tight),
             Some(fit) => sizes.fitted(self.thumb, thumb.aspect.unwrap_or(fit), self.thumb_scale),
             None => first,
         };

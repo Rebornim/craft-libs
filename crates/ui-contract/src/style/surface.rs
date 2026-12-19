@@ -14,6 +14,9 @@ pub enum BandFill {
     Surface(SurfaceKind),
     /// A tone's tinted fill (`Tone::soft_fill`).
     Tone(Tone),
+    /// Midway between the window's background and the page surface: a property sheet's section bands, darker than the
+    /// panel they cross.
+    Deep,
     /// No paint: the band only lays the header across the container's top edge, on the container's own surface (a
     /// dialog's flat title, whose close square sits in the corner).
     Clear,
@@ -132,6 +135,9 @@ pub(crate) fn band_color(tokens: &UiTokens, fill: BandFill) -> Option<Color32> {
     match fill {
         BandFill::Surface(kind) => Some(surface_style(tokens, kind).fill),
         BandFill::Tone(tone) => Some(color(tone.soft_fill(tokens))),
+        BandFill::Deep => {
+            Some(craft_theme::Mix::mix(color(tokens.color.surface.background), color(tokens.color.surface.page), 0.5))
+        }
         BandFill::Clear => None,
     }
 }

@@ -1608,6 +1608,13 @@ fn measure_layer_ui(ui: &mut Ui, layer: areas::Layer, body_rect: Rect) -> Box<Ui
     Box::new(alloc::child(ui, UiBuilder::new().layer_id(layer).max_rect(body_rect)))
 }
 
+/// `clip` with the side padding where the env lets paint reach over it ([`label::SidePaint`]).
+fn bleeding(env: &Env, clip: Rect) -> Rect {
+    let bleeds = env.values.get::<label::SidePaint>() == label::SidePaint::Bleeds;
+    let side = if bleeds { env.tokens.tokens().space.pad.regular } else { 0.0 };
+    clip.expand2(Vec2::new(side, 0.0))
+}
+
 /// The body region's `Ui` at `at` in `parent`, with the gap between its children and the clip of an opening body. It
 /// lives on the heap: the body's children run in it.
 fn body_ui(run: &BodyRun<'_>, parent: &mut Ui, at: Rect) -> Box<Ui> {
@@ -1621,7 +1628,7 @@ fn body_ui(run: &BodyRun<'_>, parent: &mut Ui, at: Rect) -> Box<Ui> {
         body_ui.set_clip_rect(clip.intersect(body_ui.clip_rect()));
     }
     if run.view_clip {
-        body_ui.set_clip_rect(at.intersect(body_ui.clip_rect()));
+        body_ui.set_clip_rect(bleeding(&run.env, at).intersect(body_ui.clip_rect()));
     }
     body_ui
 }
@@ -2275,7 +2282,7 @@ impl BodyHooks<'_> {
         let max = Rect::from_min_size(Pos2::new(min_x, seen.min.y - y), Vec2::new(width, height));
         let layout_of = *body_ui.layout();
         let mut region_ui = alloc::child(body_ui, UiBuilder::new().scope_id(sub(id, "scroll_region")).layout(layout_of).max_rect(max));
-        region_ui.set_clip_rect(shows.intersect(body_ui.clip_rect()));
+        region_ui.set_clip_rect(bleeding(&run.env, shows).intersect(body_ui.clip_rect()));
         // The view this pass shows, where this run lays the content out.
         let shown = self.view_offset;
         let shift = Vec2::new(
@@ -2580,7 +2587,21 @@ impl BodyHooks<'_> {
         if let Some(fill) = props.header.and_then(|header| header.fill).and_then(|fill| band_color(&env.tokens, fill)) {
             let style = surface_style(&env.tokens, props.surface.unwrap_or(SurfaceKind::Panel));
             let radius = CornerRadius { sw: 0, se: 0, ..style.radius };
-            ui.painter().set(plan.band_slot, Shape::rect_filled(plan.regions.header, radius, fill));
+            if props.header.and_then(|header| header.fill) == Some(crate::style::BandFill::Deep) {
+                // The band crosses the panel's side padding, between two hairlines
+                let side = env.tokens.tokens().space.pad.regular;
+                let band = plan.regions.header.expand2(Vec2::new(side, 0.0));
+                let line = egui::Stroke::new(env.tokens.stroke.thin, crate::style::rgba_color(env.tokens.color.line.divider));
+                let shapes = vec![
+                    Shape::rect_filled(band, CornerRadius::ZERO, fill),
+                    Shape::hline(band.x_range(), band.top(), line),
+                    Shape::hline(band.x_range(), band.bottom(), line),
+                ];
+                let clip = ui.clip_rect().expand2(Vec2::new(side, 0.0));
+                ui.painter().with_clip_rect(clip).set(plan.band_slot, Shape::Vec(shapes));
+            } else {
+                ui.painter().set(plan.band_slot, Shape::rect_filled(plan.regions.header, radius, fill));
+            }
         }
         paint_rules(ui, env, &plan.regions);
         paint_edge_rule(ui, props, env, plan.rect);

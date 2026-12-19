@@ -221,6 +221,18 @@ pub struct DisclosureStyle {
     side: f32,
 }
 
+/// Which arrow a [`Disclosure`] draws. An app sets it once at its root (`RootEnv::values`).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, crate::runtime::env::EnvValue, crate::contract::MemoProps)]
+#[env(style)]
+#[non_exhaustive]
+pub enum DisclosureLook {
+    /// The filled triangle.
+    #[default]
+    Triangle,
+    /// The fine stroked chevron, as a dropdown's arrow.
+    Chevron,
+}
+
 /// How a [`Disclosure`] turns between closed and open.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, crate::contract::MemoProps)]
 #[non_exhaustive]
@@ -314,6 +326,12 @@ impl Component for Disclosure<'_> {
     fn paint(&mut self, ui: &mut PaintUi<'_>, cx: &Cx<'_, Self>) {
         let open = cx.anim_bool("open", cx.value().copied().unwrap_or(false), spec::OPEN_RISE);
         let rect = Rect::from_center_size(cx.rect.center(), Vec2::splat(cx.style.glyph.side));
+        if cx.env.get::<DisclosureLook>() == DisclosureLook::Chevron {
+            let glyph = DisclosureGlyph { open, ..DisclosureGlyph::dropdown_form() };
+            let points = glyph.turned(self.turn).path(rect, cx.env.direction());
+            ui.draw().stroke_path(points, StrokeWidth::Thin, cx.resolve(&cx.style.glyph.color));
+            return;
+        }
         let points = DisclosureGlyph::new(open).turned(self.turn).path(rect, cx.env.direction());
         ui.draw().fill(&PaintShape::Polygon(points), cx.resolve(&cx.style.glyph.color));
     }
