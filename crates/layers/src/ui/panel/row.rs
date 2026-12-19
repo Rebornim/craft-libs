@@ -81,7 +81,10 @@ fn layer_picture(painter: &ContentPainterCx<'_>) -> PicturePaint {
     } else {
         LAYER_THUMB_CHECKER
     };
-    PicturePaint::default().grid(Checker::new().colors(DataColor::new(light), DataColor::new(dark)))
+    PicturePaint::default().grid({
+        let grid = Checker::new().colors(DataColor::new(light), DataColor::new(dark));
+        if soft(painter) { grid.size(9.0) } else { grid }
+    })
 }
 /// A frame's shape cell with no picture yet: the mid grey of the document outside the frame, the same in every theme.
 const FRAME_SHAPE_GREY: Color32 = Color32::from_gray(128);

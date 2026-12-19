@@ -84,6 +84,8 @@ pub struct SliderFieldStyle {
     metrics: Metrics,
     /// The gap between the number field and the slider on one line.
     inline_gap: f32,
+    /// The height of the slider under its caption, where the look sets one.
+    under: Option<f32>,
     /// The height of the caption line.
     row: f32,
     /// The width of a stacked row with no more room offered: the same for every row, so a column of rows lines up.
@@ -745,6 +747,7 @@ impl Component for SliderField<'_> {
         SliderFieldStyle {
             metrics: Metrics::new().gap(control.gap),
             inline_gap: cx.tokens.space.gap.section,
+            under: (cx.env::<crate::text::NumberLook>() == crate::text::NumberLook::PlainFlush).then_some(14.0),
             row: control.height,
             width: control.field,
             least: cx.env::<crate::text::NumberLook>().flush().then_some(cx.tokens.size.length.short * 0.5),
@@ -780,7 +783,7 @@ impl Component for SliderField<'_> {
         self.field_size = field;
         match self.layout {
             SliderFieldLayout::Inline => Vec2::new(cx.style.least.map_or(slider.x, |least| slider.x.min(least)) + cx.style.inline_gap + field.x, slider.y.max(field.y)),
-            SliderFieldLayout::Stacked => Vec2::new(slider.x.max(cx.style.width), cx.style.row.max(field.y) + cx.gap() + slider.y),
+            SliderFieldLayout::Stacked => Vec2::new(slider.x.max(cx.style.width), cx.style.row.max(field.y) + cx.gap() + cx.style.under.map_or(slider.y, |under| slider.y.min(under))),
         }
     }
 

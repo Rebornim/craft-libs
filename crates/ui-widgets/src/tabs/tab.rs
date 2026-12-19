@@ -615,7 +615,12 @@ impl Component for Tab<'_> {
         });
         let fill = if pill.is_some() { Stateful::new(c(clear)) } else { fill };
         let standing = key.kind == TabKind::Panel && key.panel_look == PanelTabLook::Standing;
-        let surface = if ribbon || filled {
+        let lit_square = standing && key.shows == TabShows::Icon;
+        let surface = if lit_square {
+            let tint = c(craft_theme::over(colors.accent.indicator.faded(0.3), panel));
+            let fill = Stateful::new(c(clear)).off(States::new(c(clear), hover, hover, c(clear))).on(States::new(tint, tint, tint, tint));
+            SurfaceLook::new(fill).radius(egui::CornerRadius::same(6))
+        } else if ribbon || filled {
             SurfaceLook::new(fill).radius(UiTokens::corner(tokens.shape.radius.sm))
         } else if shrinking || standing {
             // Rounded at the top only: the tab stands on the bar under it.
@@ -644,11 +649,12 @@ impl Component for Tab<'_> {
                 let (faint, normal) = (c(colors.text.faint), c(colors.text.normal));
                 Stateful::new(faint).off(States::new(faint, normal, normal, disabled)).on(States::new(normal, normal, normal, disabled))
             }
+            _ if lit_square => ink(colors.text.normal, colors.text.normal),
             _ => ink(colors.text.muted, colors.text.normal),
         };
         let sizes = Sizes {
             gap: space.gap.inline,
-            icon: size.icon.sm,
+            icon: if key.kind == TabKind::Panel && key.panel_look == PanelTabLook::Standing && key.shows == TabShows::Icon { 18.0 } else { size.icon.sm },
             close_box: size.icon.md,
             // Large text tabs stand further apart; a wide strip's further still.
             tail: match (text_only && !ribbon && !even, key.spacing) {

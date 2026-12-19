@@ -104,6 +104,7 @@ impl Component for ListRow<'_> {
         let role = key.role.unwrap_or(match () {
             _ if key.strong => TypeRole::BodyStrong,
             _ if cx.env::<ControlPlace>() == ControlPlace::SideMenu && !key.sub_row => TypeRole::BodyLarge,
+            _ if key.layer && cx.env::<super::style::RowDress>() == super::style::RowDress::Soft => TypeRole::MessageBody,
             _ => TypeRole::Body,
         });
         let sizes = Sizes::of(cx, role, key.rows, key.sub_row, key.label_least);
@@ -139,7 +140,7 @@ impl Component for ListRow<'_> {
             detail: TextLook::new(
                 TypeRole::Caption,
                 match key.detail_tone {
-                    Tone::Neutral if cx.env::<super::style::RowDress>() == super::style::RowDress::Soft => ink(super::style::soft_detail(cx)),
+                    Tone::Neutral if cx.env::<super::style::RowDress>() == super::style::RowDress::Soft => Stateful::new(c(super::style::soft_detail(cx))),
                     Tone::Neutral => ink(text.faint),
                     Tone::Good => ink(colors.status.good.on_neutral),
                     Tone::Warn => ink(colors.status.warn.on_neutral),
