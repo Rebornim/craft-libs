@@ -228,6 +228,8 @@ pub(super) struct BodyHooks<'b> {
     after_rule: bool,
     /// A bottom-anchored region is following the end of its content.
     follows_end: bool,
+    /// The container is a popup of rows drawn as a card, with that look's padding.
+    card: bool,
 }
 
 impl<'b> BodyHooks<'b> {
@@ -241,6 +243,7 @@ impl<'b> BodyHooks<'b> {
         BodyHooks {
             body,
             props,
+            card: false,
             measured_body: None,
             measured_header: None,
             measured_footer: Vec2::ZERO,

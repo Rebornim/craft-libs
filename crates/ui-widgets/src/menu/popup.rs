@@ -17,7 +17,7 @@ use crate::runtime::env::{Env, EnvValue, Label, with_env};
 use crate::runtime::focus::{FocusPolicy, Initial};
 use crate::runtime::frame;
 use crate::runtime::overlay::CloseReason;
-use crate::style::{ComponentStyle, Flags, StyleCx, SurfaceKind, SurfaceLook, TextLook};
+use crate::style::{ComponentStyle, Flags, PopupLook, StyleCx, SurfaceKind, SurfaceLook, TextLook};
 use craft_behavior::overlay::{Align, Side};
 use craft_behavior::{Arrows, Flow, Metrics, MotionMode, NavMove, NavShape, Proposal, Roving, Sense, Value};
 use craft_keymap::{Chord, Key, mnemonic};
@@ -362,6 +362,14 @@ impl<'a> Menu<'a> {
         self
     }
 
+    /// At least `points` wide; 0 keeps the theme's least popup width.
+    pub(super) fn least_points(mut self, points: u16) -> Self {
+        if points > 0 {
+            self.props = self.props.least_width(LeastWidth::Points(points));
+        }
+        self
+    }
+
     /// The rows of a menu in the flow of the layer that shows them, with no close rules of their own: the menu of a
     /// control that owns its popup shows its entries through it, on the layer's surface and inside its padding.
     pub fn inline(label: impl Into<Label>) -> Self {
@@ -598,7 +606,10 @@ impl Component for Menu<'_> {
     type Output = MenuOutput;
 
     fn style(cx: &StyleCx<'_>, _: MenuStyleKey) -> MenuStyle {
-        MenuStyle { metrics: Metrics::default(), pad: crate::contract::pad_of(cx.tokens, POPUP_PAD) }
+        MenuStyle {
+            metrics: Metrics::default(),
+            pad: crate::contract::pad_of(cx.tokens, if cx.env::<PopupLook>() == PopupLook::Card { Pad::Card } else { POPUP_PAD }),
+        }
     }
 
     fn sense(&self) -> Sense {

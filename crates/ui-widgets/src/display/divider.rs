@@ -1,7 +1,7 @@
 //! `Divider`: a separator line as wide as a divider rule, horizontal or vertical.
 use crate::contract::{Common, Component, Cx, InBar, InMenu, MeasureCx, PaintUi, Role};
 use crate::primitives::RuleKind;
-use crate::style::{ComponentStyle, RuleWidth, StyleCx};
+use crate::style::{ComponentStyle, PopupLook, RuleWidth, StyleCx};
 use craft_behavior::{Metrics, Sense};
 use egui::{Response, Vec2};
 
@@ -24,6 +24,9 @@ pub struct DividerStyle {
     separator: SeparatorRule,
 }
 
+/// The room a separator in a card ([`PopupLook::Card`]) has over the theme's on each side, in points.
+const CARD_SEPARATOR_ROOM: f32 = 0.5;
+
 /// A line between groups of items, in a menu (a horizontal [`Divider`]) or a list (`ListRow::separator`): the divider
 /// rule with `space.gap.inline` of room above and below it.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -34,7 +37,8 @@ pub(crate) struct SeparatorRule {
 
 impl SeparatorRule {
     pub(crate) fn of(cx: &StyleCx<'_>) -> Self {
-        SeparatorRule { width: cx.rule(RuleKind::Divider).width, pad: cx.tokens.space.gap.inline }
+        let spare = if cx.env::<PopupLook>() == PopupLook::Card { CARD_SEPARATOR_ROOM } else { 0.0 };
+        SeparatorRule { width: cx.rule(RuleKind::Divider).width, pad: cx.tokens.space.gap.inline + spare }
     }
 
     /// The height of the line and its room on a display of `pixels_per_point`.

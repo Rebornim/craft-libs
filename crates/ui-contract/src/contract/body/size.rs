@@ -5,7 +5,7 @@ use super::placement::overlay_of;
 use super::regions::{RegionSizes, end_full_height, footer_in_body, footer_in_end, least_of};
 use super::scroll::{overflow_inset, past_end_start, scroll_of};
 use crate::contract::run::ShowAt;
-use crate::contract::{ContainerProps, Mount, PadEdges, PaneEdge, ShellPane, Sizing};
+use crate::contract::{ContainerProps, Mount, Pad, PadEdges, PaneEdge, ShellPane, Sizing};
 use crate::layout;
 use crate::runtime::egui::areas;
 use crate::runtime::env::Env;
@@ -260,7 +260,7 @@ impl<'b> BodyHooks<'b> {
 
     /// The container's padding on each side along each axis.
     pub(super) fn pads(&self, props: &ContainerProps, tokens: &crate::style::UiTokens) -> Vec2 {
-        super::regions::pad_vec(tokens, props.pad, self.pad_edges(props))
+        super::regions::pad_vec(tokens, if self.card { Pad::Card } else { props.pad }, self.pad_edges(props))
     }
 
     /// The least height of a container whose row line has a least height (`ContainerProps::least_height`): that line

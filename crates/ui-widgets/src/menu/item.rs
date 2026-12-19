@@ -83,6 +83,8 @@ pub(super) fn row_metrics(cx: &StyleCx<'_>, compact: bool) -> Metrics {
     let (start, end) = match cx.env::<MenuGutters>() {
         MenuGutters::Fit if cx.env::<PopupLook>() == PopupLook::Tool => (space.pad.regular, space.pad.regular + cx.tokens.space.pad.segment),
         MenuGutters::Fit => (space.pad.regular, space.pad.regular),
+        // A card's padding counts its edge in, so the rows keep less of their own.
+        MenuGutters::Start if cx.env::<PopupLook>() == PopupLook::Card => (space.gap.tight / 2.0, space.pad.chip / 2.0),
         MenuGutters::Start => (space.gap.tight, space.pad.chip),
         MenuGutters::Both => (0.0, 0.0),
     };
@@ -219,7 +221,13 @@ pub struct MenuItemStyle {
     heading_scale: f32,
     /// How far a row's icon and mark reach past their slot on each side, in points.
     icon_bleed: f32,
+    /// How far a submenu's arrow reaches past its slot on each side, in points.
+    arrow_bleed: f32,
 }
+
+/// How far a submenu's arrow reaches past its slot on every side in a card ([`PopupLook::Card`]), in points: the larger
+/// arrow stands half of it further out.
+const CARD_ARROW_BLEED: f32 = 1.75;
 
 /// The size of a heading in a tool row's menu ([`PopupLook::Tool`]) as a factor of the caption's.
 const TOOL_HEADING_SCALE: f32 = 0.95;
@@ -845,6 +853,7 @@ impl Component for MenuItem<'_> {
             shortcut_in_label_type: cx.env::<MenuShortcutType>() == MenuShortcutType::Label,
             heading_scale: if tool { TOOL_HEADING_SCALE } else { 1.0 },
             icon_bleed: if tool { TOOL_ICON_BLEED } else { 0.0 },
+            arrow_bleed: if cx.env::<PopupLook>() == PopupLook::Card { CARD_ARROW_BLEED } else { 0.0 },
         }
     }
 
@@ -1107,7 +1116,10 @@ impl Component for MenuItem<'_> {
         if self.submenu {
             // The arrow ends the row: in the end slot past the shortcuts when the row has one, else at the trailing column's end.
             let slot = Flow::new(if columns.end > 0.0 { placed.end } else { placed.trail }, rtl).take_end(side).0;
-            draw.icon(centred(slot), &crate::controls::disclosure::DisclosureGlyph::submenu().color(ink));
+            let slot = centred(slot);
+            let bleed = cx.style.arrow_bleed;
+            let out = Vec2::new(if rtl { -bleed } else { bleed } / 2.0, 0.0);
+            draw.icon(slot.expand(bleed).translate(out), &crate::controls::disclosure::DisclosureGlyph::submenu().color(ink));
         } else if cx.part_if_declared(SHORTCUT).is_some()
             && let Some(keys) = self.keys(command, &level, cx.style, &cx.env)
         {
