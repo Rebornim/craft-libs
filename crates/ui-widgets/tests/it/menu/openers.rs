@@ -558,7 +558,7 @@ fn a_press_outside_nested_menu_chains_closes_the_whole_family() {
 fn a_tab_menu_laps_over_the_foot_of_its_button() {
     let rects = |tab: bool| {
         let mut fixture = Fixture::new(move |ui| {
-            let button = IconButton::new(IconId::new("add"), "Add effect").popup(PopupKind::Menu).show(ui);
+            let button = IconButton::new(IconId::new("add")).label("Add effect").popup(PopupKind::Menu).show(ui);
             let mut menu = Menu::new("Add effect menu").opened_by(&button, Trigger::Click);
             if tab {
                 menu = menu.tab_of(&button);
