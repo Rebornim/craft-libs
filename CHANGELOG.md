@@ -4,6 +4,12 @@ All crates share the workspace version. See [the versioning policy](docs/version
 
 ## Unreleased
 
+### craft-ui: a compact passing toast
+
+- `PassingToast::Compact`, an opt-in look: a passing toast is a small card in the panel's colours, edged in its tone, with
+  its text alone. It leaves by its timeout. A toast with no timeout or with progress keeps its close glyph, and a decision
+  card is unchanged.
+
 ### craft-audio: check a WAV file from its header alone
 
 - `wav_range::probe_header(source)` reads a RIFF/WAVE header without loading sample data: the file header, chunk headers

@@ -861,7 +861,15 @@ impl Component for Notice<'_> {
         let more = TextLook::new(message.role, own_ink.unwrap_or_else(|| stateful(faint)));
         NoticeStyle {
             surface,
-            metrics: Metrics::new().padding(padding).gap(if window { cx.tokens.space.gap.stack } else { control.gap }),
+            metrics: Metrics::new()
+                .padding({
+                    let mut padding = padding;
+                    if key.layout == NoticeLayout::Card && cx.env::<super::toasts::CardSides>() == super::toasts::CardSides::Wide {
+                        (padding.start, padding.end) = (cx.tokens.space.gap.section, cx.tokens.space.gap.section);
+                    }
+                    padding
+                })
+                .gap(if window { cx.tokens.space.gap.stack } else { control.gap }),
             focus: cx.focus_look(),
             title,
             brand,
