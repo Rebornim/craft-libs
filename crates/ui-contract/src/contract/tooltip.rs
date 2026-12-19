@@ -43,6 +43,8 @@ pub const DELAY: f64 = 0.6;
 pub const GRACE: f64 = 0.3;
 /// A menu needs this much room on one side, in points, for a tooltip to appear beside it.
 const MIN_BESIDE: f32 = 120.0;
+/// Points between a control and a tooltip placed above or before it.
+const TIP_GAP: f32 = 4.0;
 
 #[derive(Clone, Copy, Default)]
 struct TipState {
@@ -471,7 +473,11 @@ fn show_tip(call: TipCall<'_>) {
         };
         Place::anchored(Anchor::Rect(anchor), side, Align::Start)
     } else {
-        Place::anchored(Anchor::Rect(rect), Side::Below, Align::Start)
+        match spec.map(|spec| spec.at) {
+            Some(TooltipAt::AboveEnd) => Place::anchored(Anchor::Rect(rect), Side::Above, Align::End).offset(Vec2::new(0.0, -TIP_GAP)),
+            Some(TooltipAt::Before) => Place::anchored(Anchor::Rect(rect), Side::Start, Align::Center).offset(Vec2::new(-TIP_GAP, 0.0)),
+            _ => Place::anchored(Anchor::Rect(rect), Side::Below, Align::Start),
+        }
     };
     let tooltip = Overlay::tooltip().place(place);
     let layer = Layer { id: tip_id, owner, overlay: &tooltip, anchor, env, exiting: !show, fade: presence.t, size: None, region: None };
