@@ -1,5 +1,6 @@
 //! `PopupLook`: what a popup's surface draws under each look.
 
+use craft_theme::{Contrast, Mode};
 use craft_ui::buttons::Button;
 use craft_ui::contract::{Bind, Show as _, ShowContainer as _};
 use craft_ui::display::Text;
@@ -18,7 +19,7 @@ fn surface(look: PopupLook) -> Vec<RectShape> {
         });
     });
     fixture.root_value(look);
-    fixture.settle();
+    fixture.theme(Mode::Dark, Contrast::Standard).settle();
     let shapes = fixture.frame_shapes();
     let body = shapes
         .iter()
