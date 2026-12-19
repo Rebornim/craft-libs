@@ -1287,8 +1287,10 @@ fn a_tooltips_own_window_closes_in_the_frame_of_the_leave() {
     let palette = builder_titled(&frame(vec![]), "tool").0;
     frame(vec![]);
     frame(vec![moved(at.get().center())]);
-    let shown = (0..4).map(|_| frame(vec![])).last().expect("a frame ran");
-    assert!(popup_window(&shown, palette).is_some(), "the tooltip shows in its own window");
+    for _ in 0..4 {
+        frame(vec![]);
+    }
+    assert!(popup_window(&frame(vec![]), palette).is_some(), "the tooltip shows in its own window");
 
     let left = frame(vec![moved(at.get().max + Vec2::splat(20.0))]);
     assert!(popup_window(&left, palette).is_none(), "and that window is gone once the pointer left");
