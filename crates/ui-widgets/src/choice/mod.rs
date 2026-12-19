@@ -131,7 +131,11 @@ fn on_fill(cx: &crate::style::StyleCx<'_>) -> craft_theme::Stateful<crate::style
     let (solid, pressed) = match cx.env::<ChoiceLook>() {
         ChoiceLook::Accent | ChoiceLook::Well | ChoiceLook::Button => (accent.indicator, accent.indicator_pressed),
         ChoiceLook::Fill => (accent.fill, accent.fill_pressed),
-        ChoiceLook::Outline => (cx.tokens.color.text.muted, cx.tokens.color.text.normal),
+        ChoiceLook::Outline => {
+            // The normal ink eased toward the panel: quieter than the label beside the box
+            let (ink, panel) = (cx.color(cx.tokens.color.text.normal), cx.color(cx.tokens.color.surface.panel));
+            (craft_theme::Rgba::from(craft_theme::Mix::mix(ink.egui(), panel.egui(), 0.4)), cx.tokens.color.text.normal)
+        }
     };
     let (solid, pressed, disabled) = (cx.color(solid), cx.color(pressed), cx.color(cx.tokens.color.text.disabled));
     Stateful::new(solid).off(States::new(solid, solid, pressed, disabled))
