@@ -512,6 +512,7 @@ pub struct ListRow<'a> {
     /// and no focus stop; the label stays its accessible name.
     pub(super) rule_head: bool,
     /// The row is a group's title in the caption role (`caption_head`): no disclosure and no focus stop.
+    #[style_key]
     pub(super) caption_head: bool,
     /// The pointer lights nothing on the row: a plain title of a tile grid, which has nothing to press.
     #[style_key]

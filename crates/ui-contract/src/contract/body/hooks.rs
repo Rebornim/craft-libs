@@ -36,7 +36,7 @@ use crate::runtime::motion::{Driver, Presence, spec};
 use crate::runtime::overlay::CloseReason;
 use crate::runtime::pass_state;
 use crate::runtime::{keys, layout_memory, pointer, wheel, windows};
-use crate::style::{StyleCx, SurfaceKind, band_color, scroll_bar_thickness, surface_style};
+use crate::style::{PopupLook, StyleCx, SurfaceKind, band_color, container_style, scroll_bar_thickness, surface_style};
 use craft_behavior::layout_memory::measure_tolerance;
 use craft_behavior::{CancelRule, CursorIcon, EditEvent, KeyRole, Mixed, ReorderKeys, Roving, ScrollPos, ScrollSpan, WheelRoom, WheelTaker};
 use craft_theme::variant::Tone;
@@ -2605,7 +2605,7 @@ impl BodyHooks<'_> {
         }
         // The surface at the final rect, then the rules.
         if let Some(kind) = props.surface {
-            plan.surface_slot.paint(&env.tokens, kind, plan.rect, env.direction);
+            plan.surface_slot.paint(&container_style(&env.tokens, kind, env.get::<PopupLook>()), plan.rect, env.direction);
         }
         if let Some(fill) = props.header.and_then(|header| header.fill).and_then(|fill| band_color(&env.tokens, fill)) {
             let style = surface_style(&env.tokens, props.surface.unwrap_or(SurfaceKind::Panel));

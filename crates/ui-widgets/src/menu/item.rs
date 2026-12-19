@@ -369,7 +369,7 @@ pub enum MenuRowLook {
     /// A square band, with headings in line with the labels and unavailable rows in the disabled ink.
     #[default]
     Band,
-    /// A rounded plate, with headings at the row's start, over the icons, and unavailable rows in the muted ink.
+    /// A rounded plate, which stands apart from its neighbours in [`MenuRows::Large`] rows, with headings at the row's start, over the icons, and unavailable rows in the muted ink.
     /// TextureCraft's.
     Plate,
 }
@@ -794,7 +794,8 @@ impl Component for MenuItem<'_> {
         let disabled = if plate { text.muted } else { text.disabled };
         let mut surface = cx.command_row_look();
         if plate {
-            surface = surface.radius(UiTokens::corner(tokens.shape.radius.surface));
+            let gap = if cx.env::<MenuRows>() == MenuRows::Large { tokens.space.gap.tight } else { 0.0 };
+            surface = surface.radius(UiTokens::corner(tokens.shape.radius.surface)).inset_y(gap);
         }
         surface.fill =
             surface.fill.off(States::new(rest, rest, rest, rest)).on(States::new(rest, rest, rest, clear)).when(Flags::SELECTED, c(chosen));

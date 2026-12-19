@@ -216,13 +216,30 @@ fn a_heading_in_the_open_list_is_set_as_a_caption_over_its_options() {
     assert!(roles.iter().any(|role| *role != TypeRole::Caption), "the options keep their own role: {roles:?}");
 }
 
-/// Under `PickListHeading::ItalicCaption` (TextureCraft's) a group's heading is the same caption over its options, set in
-/// italics: the caption role, where the options keep theirs.
+/// Under `PickListHeading::ItalicCaption` (TextureCraft's) a group's heading reads in its options' own size, starts left
+/// of their labels and stands lower than a row of theirs.
 #[trial]
-fn an_italic_caption_heading_is_still_a_caption_over_its_options() {
+fn an_italic_heading_reads_in_its_options_size_and_stands_apart_from_them() {
     let roles = open_list_roles(craft_ui::pickers::PickListHeading::ItalicCaption);
-    assert!(roles.contains(&TypeRole::Caption), "a heading row takes the caption role: {roles:?}");
-    assert!(roles.iter().any(|role| *role != TypeRole::Caption), "the options keep their own role: {roles:?}");
+    assert!(!roles.contains(&TypeRole::Caption), "the heading keeps the options' role: {roles:?}");
+
+    let mut fixture = Fixture::story(&Story::new("select_grouped", grouped));
+    fixture.root_value(craft_ui::pickers::PickListHeading::ItalicCaption);
+    fixture.settle();
+    fixture.key(Key::Tab, Modifiers::NONE);
+    fixture.key(Key::ArrowDown, Modifiers::ALT);
+    fixture.settle();
+    let text_left = |text: &str| {
+        let shapes = fixture.frame_shapes();
+        let left = shapes.iter().find_map(|shape| match shape {
+            egui::Shape::Text(run) if run.galley.text() == text => Some(run.pos.x),
+            _ => None,
+        });
+        left.expect("the text is painted")
+    };
+    assert!(text_left("Lines") < text_left("Three"), "the heading starts left of its options");
+    let (heading, option) = (fixture.by_label("Lines").expect("the heading"), fixture.by_label("Three").expect("the option"));
+    assert!(heading.rect.height() < option.rect.height(), "{:?} against {:?}", heading.rect, option.rect);
 }
 
 /// The colours the rows of the open list paint under the root value `chosen`, and the list's options' states.

@@ -11,7 +11,7 @@ use super::{HueTarget, LeadAlign, LeadLine, ListRow, ProgressLayout, RowDragSpot
 use crate::buttons::ControlPlace;
 use crate::contract::{
     Access, Bind, Component, Cx, DragPreview, Focus as _, MAX_EXTENT, MeasureCx, Name, OpenChange, PaintUi, PartsCx, Pointer as _, Props as _, Role,
-    RowPressed, Styled as _, WordSetCx as _,
+    RowHeight, RowPressed, Styled as _, WordSetCx as _,
 };
 use crate::controls::disclosure::Disclosure;
 use crate::display::Progress;
@@ -93,7 +93,8 @@ impl Component for ListRow<'_> {
             let outlined = cx.env::<ChosenOption>() != ChosenOption::Tint || cx.contrast() == Contrast::High;
             let chosen = if outlined { colors.accent.text } else { clear };
             let edge = Stateful::new(c(clear)).when(Flags::SELECTED, c(chosen)).when(Flags::LEAD, c(colors.line.control_edge));
-            surface = surface.border(edge, tokens.stroke.thin);
+            let gap = if key.rows == RowHeight::Menu { tokens.space.gap.tight } else { 0.0 };
+            surface = surface.border(edge, tokens.stroke.thin).inset_y(gap);
         }
         let ink = |base: Rgba| row_ink_of(cx, c(base), form);
         // The label and text cells of a toned row take its tone's ink; a `Neutral` tone reads `text.normal` below.
@@ -107,7 +108,12 @@ impl Component for ListRow<'_> {
             _ if cx.env::<ControlPlace>() == ControlPlace::SideMenu && !key.sub_row => TypeRole::BodyLarge,
             _ => TypeRole::Body,
         });
-        let sizes = Sizes::of(cx, role, key.rows, key.sub_row, key.label_least);
+        let mut sizes = Sizes::of(cx, role, key.rows, key.sub_row, key.label_least);
+        // A group's title in its options' own size stands at the edge of their fills, no higher than its line needs.
+        if key.caption_head && role != TypeRole::Caption {
+            sizes.pad = 0.0;
+            sizes.row = sizes.label_line + 2.0 * tokens.space.gap.tight;
+        }
         let muted = match key.ink {
             RowInk::Dimmed => text.faint,
             RowInk::Disabled => text.disabled,

@@ -155,8 +155,8 @@ pub enum ChosenOption {
     /// `accent.fill` with `text.on_accent_fill`, apart from a list's selected rows, and no mark column: the fill alone
     /// marks the chosen row. FilmCraft's.
     Accent,
-    /// A quiet tint of the accent over the popup with the row's own ink and no outline, and a check mark before the
-    /// chosen row's text. High contrast keeps the outline. TextureCraft's.
+    /// A quiet tint of the accent over the popup with the row's own ink and no outline or mark column: the tint alone
+    /// marks the chosen row. High contrast keeps the outline. TextureCraft's.
     Tint,
 }
 
@@ -164,6 +164,11 @@ pub enum ChosenOption {
 const CHOSEN_TINT: u8 = 61;
 
 impl ChosenOption {
+    /// Whether the options keep a mark column with a check on the chosen one.
+    pub(crate) fn marks(self) -> bool {
+        self == ChosenOption::Selected
+    }
+
     /// The fill and the ink of a chosen option: a list's chosen row, a filled tab, the current row of a filled value
     /// menu.
     pub fn fill_and_ink(self, colors: &craft_theme::ColorTokens) -> (Rgba, Rgba) {

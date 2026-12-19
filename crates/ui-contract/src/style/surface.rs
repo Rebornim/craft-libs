@@ -1,6 +1,6 @@
 //! What each surface kind looks like in a token set: fill, corners, edge and shadow.
 
-use super::look::SurfaceKind;
+use super::look::{PopupLook, SurfaceKind};
 use super::tokens::UiTokens;
 use craft_theme::variant::Tone;
 use craft_theme::{Edge, Elevation, Rgba, Stroke as StrokeStep};
@@ -134,6 +134,23 @@ pub(crate) fn band_color(tokens: &UiTokens, fill: BandFill) -> Option<Color32> {
         BandFill::Tone(tone) => Some(color(tone.soft_fill(tokens))),
         BandFill::Clear => None,
     }
+}
+
+/// The surface of a container of `kind` in `tokens`: a popup's under the app's `look`, every other kind's as the theme
+/// draws it. A bevelled theme keeps its own popups.
+pub(crate) fn container_style(tokens: &UiTokens, kind: SurfaceKind, look: PopupLook) -> SurfaceStyle {
+    let style = surface_style(tokens, kind);
+    if kind != SurfaceKind::Popup || !matches!(tokens.shape.edge, Edge::Flat) {
+        return style;
+    }
+    let (colors, radius) = (&tokens.color, &tokens.shape.radius);
+    let (fill, edge, radius) = match look {
+        PopupLook::Theme => return style,
+        PopupLook::Card => (style.fill, colors.line.divider, radius.surface + tokens.space.pad.chip),
+        PopupLook::Tool => (color(colors.surface.background), colors.line.control_edge, radius.window),
+    };
+    let edge = SurfaceEdge::Border(Stroke::new(StrokeStep::W1.width(1.0), color(edge)));
+    SurfaceStyle { fill, edge, radius: UiTokens::corner(radius), ..style }
 }
 
 /// The look of `kind` in `tokens`.
