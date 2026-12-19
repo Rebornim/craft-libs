@@ -84,7 +84,7 @@ pub(super) fn row_metrics(cx: &StyleCx<'_>, compact: bool) -> Metrics {
         MenuGutters::Fit if cx.env::<PopupLook>() == PopupLook::Tool => (space.pad.regular, space.pad.regular + cx.tokens.space.pad.segment),
         MenuGutters::Fit => (space.pad.regular, space.pad.regular),
         // A card's padding counts its edge in, so the rows keep less of their own.
-        MenuGutters::Start if cx.env::<PopupLook>() == PopupLook::Card => (space.gap.tight / 2.0, space.pad.chip / 2.0),
+        MenuGutters::Start if cx.env::<PopupLook>() == PopupLook::Card => (0.0, space.pad.chip / 2.0),
         MenuGutters::Start => (space.gap.tight, space.pad.chip),
         MenuGutters::Both => (0.0, 0.0),
     };

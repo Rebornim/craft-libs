@@ -48,7 +48,7 @@ pub(super) fn shared_line(props: &ContainerProps, sizes: RegionSizes) -> Option<
     header.into_iter().chain(end).reduce(f32::max).filter(|line| *line > 0.0)
 }
 
-/// The edge of a popup card, which its padding counts in, in points.
+/// The edge of a popup card or tool menu, which its padding counts in, in points.
 const CARD_EDGE: f32 = 1.0;
 
 #[doc(hidden)]
@@ -56,7 +56,7 @@ pub fn pad_of(tokens: &UiTokens, pad: Pad) -> f32 {
     let pads = &tokens.tokens().space.pad;
     match pad {
         Pad::Tight => tokens.tokens().space.gap.tight,
-        Pad::Chip => pads.chip,
+        Pad::Chip => pads.chip + CARD_EDGE,
         Pad::Card => pads.control + CARD_EDGE,
         Pad::Control | Pad::Picker => pads.control,
         Pad::Regular => pads.regular,

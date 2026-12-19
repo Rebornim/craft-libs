@@ -27,6 +27,9 @@ use craft_theme::variant::{Emphasis, Tone};
 use craft_theme::{Contrast, Rgba, Stateful, States, TypeRole, Variant, over};
 use egui::{CornerRadius, Pos2, Rect, Vec2};
 
+/// The room above and under a group's title in its options' own size, together, in points.
+const CAPTION_HEAD_AIR: f32 = 1.5;
+
 pub(super) const TOGGLE: PartKey = PartKey::new("toggle");
 pub(super) const TEXT_CELL: PartKey = PartKey::new("text-cell");
 pub(super) const TOGGLE_CELL: PartKey = PartKey::new("toggle-cell");
@@ -117,7 +120,11 @@ impl Component for ListRow<'_> {
         // A group's title in its options' own size stands at the edge of their fills, no higher than its line needs.
         if key.caption_head && role != TypeRole::Caption {
             sizes.pad = 0.0;
-            sizes.row = sizes.label_line + tokens.space.gap.tight;
+            sizes.row = sizes.label_line + CAPTION_HEAD_AIR;
+        }
+        // Tinted options in menu rows keep a push button's room beside their label.
+        if form == RowForm::Option && key.rows == RowHeight::Menu && cx.env::<ChosenOption>() == ChosenOption::Tint && !key.caption_head {
+            sizes.pad = tokens.space.pad.regular;
         }
         // A plain title stands just inside the tiles it heads.
         if key.still {

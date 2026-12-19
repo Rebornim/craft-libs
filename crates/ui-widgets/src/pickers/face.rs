@@ -7,7 +7,7 @@ use crate::primitives::{ContentPainterCx, IconSpec, Span, TextRun};
 use crate::runtime::env::Label;
 use crate::style::{ComponentStyle, IconLook, Ink, StyleCx, TextLook, TypeRole};
 use crate::text::{Adornment, FieldStyle, place, reserve};
-use craft_behavior::{Flow, Metrics, Proposal, Sense};
+use craft_behavior::{Flow, Insets, Metrics, Proposal, Sense};
 use craft_theme::{Stateful, States};
 use egui::{Pos2, Rect, Response, Vec2};
 
@@ -245,6 +245,8 @@ impl Component for SelectFace<'_> {
         } else {
             metrics
         };
+        // The face of a filled button keeps a push button's room at its sides.
+        let metrics = if key.strong_arrow { metrics.padding(Insets::horizontal(cx.tokens.space.pad.regular)) } else { metrics };
         let off = cx.color(cx.tokens.color.text.disabled);
         let (ink, muted) = (cx.ink(Ink::OnPanel), cx.color(cx.tokens.color.text.faint));
         let caption = cx.color(cx.tokens.color.text.muted);
