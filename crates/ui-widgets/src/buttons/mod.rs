@@ -132,8 +132,10 @@ pub enum ActiveLook {
     /// No plate or edge: the glyph alone, in its own colour on and off; the toggle's on icon tells the states apart (an
     /// effect's on/off switch, `fx` and a struck-out `fx`). A segment that is on keeps the pressed fill.
     Bare,
-    /// The sunken surface's fill with the normal ink: a menu's button while the menu hangs from it.
-    Sunken,
+    /// The sunken surface's fill with the normal ink, and an [`IconButton`] whose menu is open stands as a tab over the
+    /// menu: the fill and edge of [`PopupLook::Tool`](crate::style::PopupLook::Tool), open at its foot, where a menu
+    /// shown with [`Menu::tab_of`](crate::menu::Menu::tab_of) joins it. TextureCraft's panel tool rows.
+    Tab,
 }
 
 /// How a toggle button that shows a text label shows that it is on, where an app's labelled toggles had another on
