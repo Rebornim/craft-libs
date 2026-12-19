@@ -915,7 +915,7 @@ impl<'a, K: Clone + Eq + Hash + Send + Sync + 'static> TileGrid<'a, K> {
         if self.group_heads == GroupHeads::Plain {
             // A group inside another reads as a caption under its title, not as an indented branch.
             let row = ListRow::new(group.title.clone());
-            let row = if group.depth == 0 { row.heading() } else { row.caption_head() };
+            let row = if group.depth == 0 { row.section_heading() } else { row.caption_head() };
             return row.still().rows(self.items.row_height).node(false).state(state);
         }
         let mut row = ListRow::new(group.title.clone()).heading().rows(self.items.row_height).node(false).depth(group.depth).state(state);

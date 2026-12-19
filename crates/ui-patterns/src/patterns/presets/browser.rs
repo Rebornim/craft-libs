@@ -23,7 +23,7 @@ use crate::choice::Segmented;
 use crate::contract::{
     Bind, BodyCx, CollectionEvent, ColumnSpec, DragPayload, DragPicture, DropAt, DropKind, DropMark, DropPayload, DropPlace, DropTarget, DropZone,
     Entry, ListDrag, MemoProps, MemoView, OpenChange, Outbox, Pattern, Props, Rename, ReorderMove, ReorderRule, RowHeight, RowPreview, SelectMode,
-    Show as _, ShowCollection as _, ShowContainer as _, ToggleColumn, ToggleEdit, TooltipSpec, request_rename,
+    Show as _, ShowCollection as _, ShowContainer as _, Sizing, ToggleColumn, ToggleEdit, TooltipSpec, request_rename,
 };
 use crate::display::Divider;
 use crate::layout_components::Stack;
@@ -1120,7 +1120,9 @@ impl<K: Clone + Eq + Hash + Send + Sync + MemoProps + 'static> PresetBrowser<'_,
                     if search {
                         let field = TextField::search(words.search.clone(), Bind::bound(&mut local.filter))
                             .placeholder(search_hint.clone().unwrap_or_else(|| words.search.clone()));
+                        // Under plain titles the field is the picker's head: it spans the presets, with no room left beside it.
                         let field = field.drives(list_id);
+                        let field = if group_heads == GroupHeads::Plain { field.sizing(Sizing::FillWidth) } else { field };
                         let field = if search_first { field.default_stop() } else { field };
                         let field = if search_passes_escape { field.keeps_on_escape() } else { field };
                         let field = match search_key.clone() {
