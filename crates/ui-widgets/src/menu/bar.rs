@@ -82,6 +82,12 @@ pub enum MenuTitleLook {
     Button,
 }
 
+/// The least width of a bar's menus, in points; 0 is the theme's least popup width. An app sets it once at its root
+/// (`RootEnv::values`); the menus of its other buttons keep theirs.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, crate::runtime::env::EnvValue, crate::contract::MemoProps)]
+#[env(style)]
+pub struct BarMenuWidth(pub u16);
+
 /// The style of a title's face: a menu row's surface and ink (flat, square corners, no border), with the command
 /// highlight (`CommandHighlight`) under the pointer and while its menu is open or the keyboard is on it.
 #[derive(Clone, Debug, PartialEq, ComponentStyle)]
@@ -160,7 +166,7 @@ impl Component for TitleFace {
             &FaceSpec {
                 arrangement: crate::buttons::Arrangement::Inline,
                 label: cx.resolved.label,
-                role: None,
+                role: Some(cx.style.text.role),
                 lead: None,
                 picture: None,
                 trail: None,
@@ -186,7 +192,7 @@ impl Component for TitleFace {
         let spec = FaceSpec {
             arrangement: crate::buttons::Arrangement::Inline,
             label: cx.resolved.label,
-            role: None,
+            role: Some(cx.style.text.role),
             lead: None,
             picture: None,
             trail: None,
@@ -702,6 +708,7 @@ impl Component for MenuBar<'_> {
         let help_entries = help.filter(|help| opened == Some(Open::Title(help.menu))).map(|help| (help.entries)());
         // The search starts empty each time the Help menu opens.
         let mut query = if help_entries.is_some() { cx.memory::<Query>().clone() } else { Query::default() };
+        let least = cx.env.get::<BarMenuWidth>().0;
         let mut stepped = None;
         for slot in &slots {
             let popup = Self::popup(cx, *slot, found);
@@ -713,6 +720,7 @@ impl Component for MenuBar<'_> {
             let titles = &mut self.titles;
             let step = ui.show(popup, layer, |ui, _| {
                 Menu::inline(Label::from(name.clone()))
+                    .least_points(least)
                     .wraps(true)
                     .show(ui, |ui, menu| match slot {
                         Open::Title(at) => {

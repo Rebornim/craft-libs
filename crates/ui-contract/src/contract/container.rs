@@ -137,6 +137,10 @@ pub enum Pad {
     Tight,
     /// `space.pad.chip`: a tool row's small menu ([`PopupLook::Tool`](crate::style::PopupLook::Tool)).
     Chip,
+    /// Around the rows of a popup card ([`PopupLook::Card`](crate::style::PopupLook::Card)): `space.pad.control` and the
+    /// edge beside them, less above and under them, where rows drawn as plates bring room of their own. A container asks
+    /// for [`POPUP_PAD`]; the look turns it into this.
+    Card,
     /// `space.pad.control`.
     Control,
     /// `space.pad.regular`.
