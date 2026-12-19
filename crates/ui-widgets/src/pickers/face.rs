@@ -113,7 +113,6 @@ pub struct SelectFace<'a> {
     #[prop]
     quiet_ink: bool,
     /// The arrow in place of the scope's.
-    #[prop]
     arrow: Option<crate::controls::disclosure::DropdownArrow>,
 }
 
@@ -144,6 +143,13 @@ impl<'a> SelectFace<'a> {
     #[must_use]
     pub fn thumb(mut self, aspect: ThumbAspect, paint: impl FnOnce(&ContentPainterCx, Rect) + 'a) -> Self {
         self.thumb = Some((aspect, Box::new(paint)));
+        self
+    }
+
+    /// Shows `arrow` in place of the scope's.
+    #[must_use]
+    pub(crate) fn arrow(mut self, arrow: Option<crate::controls::disclosure::DropdownArrow>) -> Self {
+        self.arrow = arrow;
         self
     }
 
