@@ -255,6 +255,11 @@ impl Component for IconButton<'_> {
         } else {
             (face.surface, face.glyph)
         };
+        if super::compact(cx) && !over_picture {
+            let clear = cx.color(craft_theme::Rgba::TRANSPARENT);
+            surface.fill.off = States::new(clear, clear, clear, clear);
+            glyph.color.off = cx.quiet_ink().off;
+        }
         let marker = MarkerStyle::of(cx);
         // On a side menu's brand surface the glyph reads in the menu's ink and its bands lie over the brand colour, as a
         // `Button` row's do.

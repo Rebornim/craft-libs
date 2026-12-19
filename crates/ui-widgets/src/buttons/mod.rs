@@ -100,6 +100,29 @@ pub enum ControlPlace {
     PageCommit,
 }
 
+/// How dense the buttons of a property sheet are.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, EnvValue, MemoProps)]
+#[env(style)]
+#[non_exhaustive]
+pub enum SheetButtons {
+    /// The place's own sizes, with a plate under the pointer.
+    #[default]
+    Standard,
+    /// Icon buttons 18 points square with no plate, their glyph muted until the pointer is over it; an on switch keeps its
+    /// plate; a labelled switch is a 22 point high pill in small type.
+    Compact,
+}
+
+/// The side of a compact icon button, of its glyph, and the height of a compact pill.
+pub(crate) const COMPACT_SIDE: f32 = 18.0;
+pub(crate) const COMPACT_GLYPH: f32 = 12.0;
+pub(crate) const COMPACT_PILL: f32 = 22.0;
+
+/// Whether buttons styled in `cx` are compact.
+pub(crate) fn compact(cx: &crate::style::StyleCx<'_>) -> bool {
+    cx.env::<SheetButtons>() == SheetButtons::Compact
+}
+
 /// How an icon button, a toggle button or a segment that is on shows it. A tool rail sets it for its buttons (`ToolRail::active_look`),
 /// so the current tool can show the look an app's tools had; an app sets it at its root (`RootEnv::values`) for its
 /// segmented pickers as well.

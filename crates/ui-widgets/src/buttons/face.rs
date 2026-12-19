@@ -118,11 +118,13 @@ pub(crate) struct FaceSpec<'a> {
     pub chord: Option<&'a str>,
     /// A caption under the icon and label of an inline face, with its wrapping policy.
     pub detail: Option<(&'a str, Wrap)>,
+    /// The factor on the label role's size.
+    pub scale: f32,
 }
 
 impl FaceSpec<'_> {
     fn run(&self) -> TextRun<'_> {
-        let run = TextRun::mnemonic(self.label, self.mnemonic).elide();
+        let run = TextRun::mnemonic(self.label, self.mnemonic).elide().size_scale(self.scale);
         match self.role {
             Some(role) => run.role(role),
             None => run,
@@ -509,6 +511,7 @@ pub(crate) fn icon_face_on(cx: &StyleCx<'_>, on: &VariantParts) -> IconFace {
         ink.off.rest = cx.color(rest);
     }
     let radius = tile_corners(cx, &off);
+    let (side, square) = if super::compact(cx) { (super::COMPACT_GLYPH, super::COMPACT_SIDE) } else { (side, square) };
     IconFace {
         surface: on_surface(cx, &off, on).radius(radius),
         metrics: Metrics::new().min_size(Vec2::new(square + header_room, square)),

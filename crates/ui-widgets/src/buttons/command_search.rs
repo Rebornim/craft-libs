@@ -67,6 +67,7 @@ impl CommandSearch {
             arrangement: Arrangement::Inline,
             label,
             detail: None,
+            scale: 1.0,
             chord: None,
             role: Some(TypeRole::Body),
             lead: Some(&self.glyph),

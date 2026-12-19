@@ -494,6 +494,7 @@ impl Segment {
             align: crate::primitives::HAlign::Center,
             chord: None,
             detail: None,
+            scale: 1.0,
         }
     }
 }

@@ -368,6 +368,7 @@ impl<'a> Button<'a> {
             align: self.align,
             chord,
             detail: self.detail.as_ref().map(|detail| (detail.as_str(), detail_wrap)),
+            scale: 1.0,
         }
     }
 

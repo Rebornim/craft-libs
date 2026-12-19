@@ -145,6 +145,9 @@ pub struct SwatchStyle {
     dot: f32,
 }
 
+/// The height of a well under `SheetButtons::Compact`.
+const COMPACT_BAR: f32 = 16.0;
+
 impl SwatchStyle {
     /// A ring of black or white at partial alpha that stands out from `color`, or from the mixed well for `None`: for
     /// a composition that paints a well apart from its colours.
@@ -701,6 +704,8 @@ impl<T: Value + 'static> Component for Swatch<T> {
                 cx.tokens.size.control.sm
             } else if key.cell && !key.well {
                 metrics.cell
+            } else if !key.cell && crate::buttons::compact(cx) {
+                COMPACT_BAR
             } else {
                 metrics.side
             },
@@ -711,7 +716,13 @@ impl<T: Value + 'static> Component for Swatch<T> {
             } else {
                 metrics.width
             },
-            radius: if key.cell && !key.well { CornerRadius::ZERO } else { metrics.radius },
+            radius: if key.cell && !key.well {
+                CornerRadius::ZERO
+            } else if crate::buttons::compact(cx) {
+                CornerRadius::same(3)
+            } else {
+                metrics.radius
+            },
             edge: Stateful::new(rest),
             ring: Stateful::new(clear).on(States::new(accent, accent, accent, accent)).when(Flags::LEAD, cx.color(colors.line.focus)),
             mark: cx.color(colors.text.normal),

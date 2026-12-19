@@ -294,7 +294,8 @@ impl Component for Disclosure<'_> {
     fn style(cx: &StyleCx<'_>, _: DisclosureStyleKey) -> DisclosureStyle {
         let side = Self::side(cx.control());
         let metrics = Metrics::new().min_size(Vec2::splat(side));
-        DisclosureStyle { metrics, focus: cx.focus_look(), glyph: IconLook::new(side, cx.quiet_ink()), side }
+        let ink = if crate::buttons::compact(cx) { craft_theme::Stateful::new(cx.color(cx.tokens.color.text.muted)) } else { cx.quiet_ink() };
+        DisclosureStyle { metrics, focus: cx.focus_look(), glyph: IconLook::new(side, ink), side }
     }
 
     fn measure(&mut self, cx: &MeasureCx<'_, Self>) -> Vec2 {

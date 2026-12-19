@@ -10,7 +10,7 @@ use crate::runtime::commands::CommandRef;
 use crate::runtime::env::Label;
 use crate::runtime::focus::KeyUse;
 use crate::style::{ComponentStyle, FocusLook, IconLook, StyleCx, SurfaceLook, TextLook, TypeRole, UiTokens};
-use craft_behavior::{Metrics, Sense};
+use craft_behavior::{Insets, Metrics, Sense};
 use craft_keymap::{Chord, Key};
 use craft_theme::{Flags, Variant};
 use egui::Vec2;
@@ -89,6 +89,9 @@ pub struct ToggleButton<'a> {
     #[style_key]
     #[prop]
     active_look: Option<super::ActiveLook>,
+    /// The factor on the label role's size.
+    #[prop]
+    text_scale: f32,
 }
 
 impl<'a> ToggleButton<'a> {
@@ -107,7 +110,7 @@ impl<'a> ToggleButton<'a> {
             spoken: None,
             arrangement: Arrangement::default(),
             meaning: None,
-            active_look: None,
+            active_look: None, text_scale: 1.0,
         }
         .label(label)
     }
@@ -127,7 +130,7 @@ impl<'a> ToggleButton<'a> {
             spoken: None,
             arrangement: Arrangement::default(),
             meaning: None,
-            active_look: None,
+            active_look: None, text_scale: 1.0,
         };
         <ToggleButton as Props>::command(button, command)
     }
@@ -146,6 +149,7 @@ impl<'a> ToggleButton<'a> {
             align: crate::primitives::HAlign::Center,
             chord: None,
             detail: None,
+            scale: self.text_scale,
         }
     }
 }
@@ -219,6 +223,7 @@ impl Component for ToggleButton<'_> {
             // A labelled switch that is a solid tile while on is a tile at rest too: as tight as one, its label centred.
             let metrics =
                 if key.active_look == Some(super::ActiveLook::Solid) { face::tile_metrics(cx) } else { face::metrics_of(cx, &off, key.arrangement) };
+            let metrics = if super::compact(cx) { Metrics::new().padding(Insets::horizontal(4.0)).min_size(Vec2::new(0.0, super::COMPACT_PILL)) } else { metrics };
             (face::on_surface(cx, &off, &on), metrics)
         };
         // A mixed value shows the off look, as Photoshop's style toggles do; the access state tells it from off.
