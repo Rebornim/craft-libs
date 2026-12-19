@@ -335,7 +335,10 @@ impl ListRow<'_> {
                     let room = placed.band.shrink2(Vec2::new(0.0, sizes.bar_inset.y));
                     (Flow::new(room, rtl).span(sizes.bar_inset.x, draw.width(width)), sizes.bar_corner)
                 }
-                _ => (Flow::new(placed.band, rtl).span(0.0, draw.width(width)), CornerRadius::ZERO),
+                _ => {
+                    let room = if sizes.soft { rect } else { placed.band };
+                    (Flow::new(room, rtl).span(0.0, draw.width(width)), CornerRadius::ZERO)
+                }
             };
             draw.data_fill(&PaintShape::Rect(bar, corner), color);
         }
