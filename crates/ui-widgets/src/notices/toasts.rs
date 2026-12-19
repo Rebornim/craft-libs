@@ -41,6 +41,8 @@ impl ToastStack {
 
     /// Shows the queue at a bottom alignment of the body, or its locale's trailing bottom corner when `None`.
     pub fn show_at(ui: &Ui, window: &WindowKey, body: Rect, alignment: Option<Align2>) {
+        let compact = Env::of(ui).view().get::<PassingToast>() == PassingToast::Compact;
+        let body = if compact { Rect::from_min_max(body.min, body.max - egui::vec2(8.0, 12.0)) } else { body };
         ToastHost::show_at(ui, window, body, alignment, &mut |ui, toast, salt| {
             // A passing toast is the inverse card with a close glyph; a decision is a floating card whose actions end
             // with a Close button, all buttons.

@@ -78,7 +78,7 @@ impl TypeRole {
     /// How the role sets its letters.
     pub fn letter_case(self) -> LetterCase {
         match self {
-            TypeRole::SectionCaption => LetterCase::Upper,
+            // MOCK: the section tabs read as written
             _ => LetterCase::AsWritten,
         }
     }

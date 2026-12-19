@@ -337,7 +337,10 @@ impl Component for SelectFace<'_> {
             }
         }
         if let (Some(rect), Some(chevron)) = (placed.trailing.first(), trailing.first()) {
-            chevron.paint(ui, *rect, cx.resolve(&cx.style.chevron.color), look.role);
+            let lit = cx.env.get::<crate::buttons::ActiveLook>() == crate::buttons::ActiveLook::Tint
+                && cx.env.get::<crate::list::RowDress>() != crate::list::RowDress::Soft;
+            let ink = if lit { cx.resolve(&cx.style.text.color) } else { cx.resolve(&cx.style.chevron.color) };
+            chevron.paint(ui, *rect, ink, look.role);
         }
     }
 

@@ -71,6 +71,14 @@ impl Component for Switch<'_> {
             let ring = Stroke::new(cx.tokens.stroke.medium, cx.color(colors.text.muted).egui());
             let ringed = SurfaceStyle { edge: SurfaceEdge::Border(ring), ..panel };
             (super::lit_track(cx, radius), Stateful::new(ringed).off(states(ringed)).on(states(panel)))
+        } else if cx.env::<crate::buttons::ActiveLook>() == crate::buttons::ActiveLook::Tint {
+            let control = cx.color(colors.surface.control);
+            let mut track = super::indicator(cx, radius);
+            track.fill.off = States::new(control, control, control, control);
+            track.border = Some(Stateful::new(cx.color(colors.line.button_edge)));
+            track.border_width = cx.tokens.stroke.thin;
+            let dim = SurfaceStyle { fill: cx.color(colors.text.muted).egui(), edge: SurfaceEdge::None, shadow: None, ..knob };
+            (track, Stateful::new(dim).off(states(dim)).on(states(knob)))
         } else {
             (super::indicator(cx, radius), Stateful::new(knob).off(states(knob)))
         };

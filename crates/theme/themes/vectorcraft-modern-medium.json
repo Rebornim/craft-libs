@@ -103,6 +103,7 @@
       },
       "dark": {
         "status.bad.solid": "#e0554a",
+        "text.disabled": "#868b94",
         "status.warn.solid": "#e0b040",
         "surface.canvas": "#272b31",
         "text.faint": "#b9bfca",
