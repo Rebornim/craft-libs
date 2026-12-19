@@ -548,7 +548,7 @@ fn menu_at(ctx: &egui::Context, at: egui::Pos2) -> Option<Rect> {
 const CARD_PAD: Vec2 = Vec2::new(7.0, 6.0);
 /// Padding below the text, whose line sits a little high in its row.
 const CARD_PAD_BELOW: f32 = 6.5;
-const CARD_RADIUS: u8 = 8;
+const CARD_RADIUS: u8 = 9;
 const CARD_TEXT: f32 = 13.0;
 /// The least height of a [`TipLook::Card`]: one line of its text and the air above and below.
 const CARD_HEIGHT: f32 = 28.5;
