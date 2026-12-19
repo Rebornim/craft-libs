@@ -220,7 +220,7 @@ impl<'a> Section<'a> {
         self.update_header(|mut header| {
             header.fill = band.then_some(fill);
             // A sheet's chevron stands in the trailing region
-            header = if strength == HeaderStrength::Sheet { header.trailing(true).gap(Gap::Item) } else { header };
+            header = if strength == HeaderStrength::Sheet { header.trailing(true).gap(Gap::Tight) } else { header };
             // A sheet's band runs past the rows to the panel's sides, so its content lines up with theirs
             header.inset = if strength == HeaderStrength::Band { Pad::Control } else { Pad::None };
             header.rule_above(strength.ruled())

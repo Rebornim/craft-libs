@@ -508,7 +508,7 @@ impl Segment {
         FaceSpec {
             arrangement: crate::buttons::Arrangement::Inline,
             label: if self.icon.is_some() { "" } else { label },
-            role: self.strong.then_some(TypeRole::BodyStrong),
+            role: self.strong.then_some(TypeRole::MessageTitle),
             lead: self.icon.as_ref(),
             picture: None,
             trail: None,
@@ -573,7 +573,7 @@ impl Component for Segment {
             // row of icon buttons does.
             metrics: if key.icon_only { Metrics::new().min_size(Vec2::splat(control.height)) } else { control.metrics() },
             focus: face::focus(cx),
-            text: TextLook::new(TypeRole::Label, ink.clone()),
+            text: TextLook::new(if cx.env::<ActiveLook>() == ActiveLook::Tint { TypeRole::SectionCaption } else { TypeRole::Label }, ink.clone()),
             icon: IconLook::new(control.icon, ink),
             face: FaceLook::of(cx),
             mark: cx.tokens.size.handle.sm,

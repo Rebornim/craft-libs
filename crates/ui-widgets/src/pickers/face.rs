@@ -145,7 +145,7 @@ impl<'a> SelectFace<'a> {
     /// The width of the thumbnail's column, as wide as the picture and its caption `caption` wide, and its gap to the
     /// text; nothing without a thumbnail.
     fn lead(&self, style: &SelectFaceStyle, caption: f32) -> f32 {
-        self.thumb.as_ref().map_or(0.0, |(aspect, _)| aspect.of(style.thumb).max(caption) + if self.name { style.field.metrics().gap } else { 0.0 })
+        self.thumb.as_ref().map_or(0.0, |(aspect, _)| aspect.of(style.thumb).max(caption) + if self.name { style.field.metrics().gap + if style.thumb == 26.0 { 5.0 } else { 0.0 } } else { 0.0 })
     }
 
     /// The caption's run, when there is a thumbnail to show it under.
@@ -310,7 +310,7 @@ impl Component for SelectFace<'_> {
             if let Some(caption) = &caption {
                 ui.draw().galley(Pos2::new(cell.center().x - caption_size.x / 2.0, picture.bottom() + cx.style.caption_gap), caption);
             }
-            flow = if self.name { rest.take_start(cx.style.field.metrics().gap).1 } else { rest };
+            flow = if self.name { rest.take_start(cx.style.field.metrics().gap + if cx.style.thumb == 26.0 { 5.0 } else { 0.0 }).1 } else { rest };
         }
         let leading = self.leading_glyphs();
         let trailing = self.trailing(&chevron);
