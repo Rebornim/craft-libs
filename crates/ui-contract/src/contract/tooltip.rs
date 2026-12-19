@@ -549,7 +549,7 @@ const CARD_PAD: Vec2 = Vec2::new(7.0, 6.0);
 const CARD_RADIUS: u8 = 8;
 const CARD_TEXT: f32 = 13.0;
 /// The least height of a [`TipLook::Card`]: one line of its text and the air above and below.
-const CARD_HEIGHT: f32 = 28.0;
+const CARD_HEIGHT: f32 = 28.5;
 /// Where the text of a [`TipLook::Card`] wraps.
 const CARD_TEXT_WIDTH: f32 = 500.0;
 /// The soft shadow under a [`TipLook::Card`]: how far down it falls, how far it spreads, and its strength on a dark
