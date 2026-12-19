@@ -18,7 +18,7 @@
 
 use super::cx::{Decls, PartExtras};
 use super::overlay::{self, Anchor, Layer, Overlay, Place};
-use super::{Common, Component, Cx, Props as _, Show, TipExit, TipFn, Tooltip, TooltipAt, TooltipSpec, TooltipWhen};
+use super::{Common, Component, Cx, Props as _, Show, TipExit, TipFn, TipLook, Tooltip, TooltipAt, TooltipSpec, TooltipWhen};
 use crate::primitives::sensing::PartDecl;
 use crate::primitives::{TextRun, Wrap};
 use crate::runtime::access::scope::LabelPatch;
@@ -43,7 +43,7 @@ pub const DELAY: f64 = 0.6;
 pub const GRACE: f64 = 0.3;
 /// A menu needs this much room on one side, in points, for a tooltip to appear beside it.
 const MIN_BESIDE: f32 = 120.0;
-/// Points between a control and a tooltip above or before it.
+/// Points between a control and a tooltip above or before it, or a [`TipLook::Card`] on any side of it.
 const TIP_GAP: f32 = 4.0;
 /// The box a glyph button's icon fills, and the most air around it that a tooltip above or before the button ignores.
 const ICON_BOX: f32 = 20.0;
@@ -481,6 +481,10 @@ fn show_tip(call: TipCall<'_>) {
         Place::anchored(Anchor::Rect(anchor), side, Align::Start)
     } else {
         let at = spec.map_or(TooltipAt::Control, |spec| spec.at);
+        if at == TooltipAt::Control && env.get::<TipLook>() == TipLook::Card {
+            // The gap is part of the anchor, not an offset, so it stays on whichever side the card opens
+            anchor = screen.expand2(Vec2::new(0.0, TIP_GAP));
+        }
         if matches!(at, TooltipAt::AboveEnd | TooltipAt::Before) {
             // These stand off the icon, not off the air a press area has around it
             anchor = screen.shrink(((screen.height() - ICON_BOX) / 2.0).clamp(0.0, MAX_ICON_AIR));
@@ -540,6 +544,20 @@ fn menu_at(ctx: &egui::Context, at: egui::Pos2) -> Option<Rect> {
     crate::runtime::overlay::class_rect_at(ctx, OwnerClass::Menu, at)
 }
 
+/// Padding beside and above the text of a [`TipLook::Card`], its corners, and its text's size in points.
+const CARD_PAD: Vec2 = Vec2::new(7.0, 6.0);
+const CARD_RADIUS: u8 = 8;
+const CARD_TEXT: f32 = 13.0;
+/// The least height of a [`TipLook::Card`]: one line of its text and the air above and below.
+const CARD_HEIGHT: f32 = 28.0;
+/// Where the text of a [`TipLook::Card`] wraps.
+const CARD_TEXT_WIDTH: f32 = 500.0;
+/// The soft shadow under a [`TipLook::Card`]: how far down it falls, how far it spreads, and its strength on a dark
+/// and on a light card.
+const CARD_SHADOW_DROP: i8 = 4;
+const CARD_SHADOW_BLUR: u8 = 14;
+const CARD_SHADOW_ALPHA: [u8; 2] = [120, 60];
+
 /// The look of a tooltip card.
 ///
 /// The card's surface and metrics are its own, not the framework's `#[style(..)]` parts: [`TipStyle::paint`] and
@@ -557,6 +575,10 @@ pub struct TipStyle {
     metrics: Metrics,
     /// How far below the pointer a card drawn at the pointer stands, clear of the cursor.
     below: f32,
+    /// The text's size against a label's.
+    text_scale: f32,
+    /// The strength of the card's own shadow, 0 for the one its surface brings.
+    shadow_alpha: u8,
 }
 
 impl TipStyle {
@@ -577,7 +599,7 @@ impl TipStyle {
             return;
         }
         let clip = ui.ui.clip_rect();
-        let run = TextRun::new(text).wrap(Wrap::Wrap);
+        let run = TextRun::new(text).wrap(Wrap::Wrap).size_scale(self.text_scale);
         let draw = ui.draw();
         let size = self.card_size(clip.width(), |width| draw.layout(&run, width).size());
         let mut top = at.y + self.below;
@@ -604,6 +626,19 @@ impl TipStyle {
     /// surface under it.
     fn paint_card(&self, ui: &super::PaintUi<'_>, rect: Rect, run: &TextRun<'_>) {
         let state = crate::style::StateSet::default();
+        if self.shadow_alpha > 0 {
+            let shadow = egui::Shadow {
+                offset: [0, CARD_SHADOW_DROP],
+                blur: CARD_SHADOW_BLUR,
+                spread: 0,
+                color: egui::Color32::from_black_alpha(self.shadow_alpha),
+            };
+            // The shadow falls outside the card's own rect
+            let reach = f32::from(CARD_SHADOW_BLUR) + f32::from(CARD_SHADOW_DROP);
+            let mut painter = ui.ui.painter().clone();
+            painter.set_clip_rect(rect.expand(reach));
+            painter.add(shadow.as_shape(rect, self.surface.radius));
+        }
         ui.draw().surface_look(rect, &self.surface, &state);
         let ink = super::steps::surface_ink(Some(&self.surface), &state, ui.ink);
         let draw = crate::primitives::Draw::new(
@@ -651,16 +686,26 @@ impl Component for TipText<'_> {
 
     fn style(cx: &StyleCx<'_>, _: TipTextStyleKey) -> TipStyle {
         let fill = StyleColor(cx.surface(SurfaceKind::Popup).fill);
-        TipStyle {
-            surface: SurfaceLook::new(Stateful::new(fill)).kind(SurfaceKind::Popup),
-            card: cx.control().metrics(),
-            metrics: Metrics::new(),
-            below: cx.tokens.size.hit.target,
-        }
+        let plain = SurfaceLook::new(Stateful::new(fill));
+        let control = cx.control().metrics();
+        let (surface, card, text_scale, shadow_alpha) = match cx.env::<TipLook>() {
+            TipLook::Control => (plain.kind(SurfaceKind::Popup), control, 1.0, 0),
+            TipLook::Card => {
+                let mut card = control.padding(craft_behavior::Insets::new(CARD_PAD.x, CARD_PAD.x, CARD_PAD.y, CARD_PAD.y));
+                card.min_size.y = CARD_HEIGHT;
+                card.max_width = Some(CARD_TEXT_WIDTH);
+                let edge = Stateful::new(cx.color(cx.tokens.color.line.divider));
+                let surface = plain.radius(egui::CornerRadius::same(CARD_RADIUS)).border(edge, 1.0);
+                let [dark, light] = CARD_SHADOW_ALPHA;
+                let alpha = if fill.egui().intensity() < 0.5 { dark } else { light };
+                (surface, card, CARD_TEXT / cx.tokens.typography.label.size, alpha)
+            }
+        };
+        TipStyle { surface, card, metrics: Metrics::new(), below: cx.tokens.size.hit.target, text_scale, shadow_alpha }
     }
 
     fn measure(&mut self, cx: &super::MeasureCx<'_, Self>) -> Vec2 {
-        let run = TextRun::new(self.text).wrap(Wrap::Wrap);
+        let run = TextRun::new(self.text).wrap(Wrap::Wrap).size_scale(cx.style.text_scale);
         cx.style.card_size(cx.room.unwrap_or(f32::INFINITY), |width| cx.layout_at(&run, width).size())
     }
 
@@ -674,7 +719,7 @@ impl Component for TipText<'_> {
 
     /// The card at the place the overlay gave the tip.
     fn paint(&mut self, ui: &mut super::PaintUi<'_>, cx: &Cx<'_, Self>) {
-        cx.style.paint_card(ui, cx.rect, &TextRun::new(self.text).wrap(Wrap::Wrap));
+        cx.style.paint_card(ui, cx.rect, &TextRun::new(self.text).wrap(Wrap::Wrap).size_scale(cx.style.text_scale));
     }
 
     fn finish(self, cx: Cx<'_, Self>) -> egui::Response {

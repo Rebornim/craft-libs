@@ -1,10 +1,10 @@
-//! Where a tooltip stands by its `TooltipAt`, and how it leaves by the app's `TipExit`.
+//! Where a tooltip stands by its `TooltipAt`, how it leaves by the app's `TipExit`, and how its card looks by `TipLook`.
 
 use craft_behavior::MotionMode;
 use craft_i18n::Direction;
 use craft_ui::buttons::Button;
 use craft_ui::contract::tooltip::DELAY;
-use craft_ui::contract::{Props as _, Role, Show as _, TipExit, TooltipAt, TooltipSpec};
+use craft_ui::contract::{Props as _, Role, Show as _, TipExit, TipLook, TooltipAt, TooltipSpec};
 use craft_ui::testing::pointer::moved;
 use craft_ui::testing::{Fixture, trial};
 use egui::{Pos2, Rect, Vec2};
@@ -84,4 +84,65 @@ fn paints_after_leaving(exit: TipExit) -> [bool; 2] {
 fn a_tooltip_that_leaves_at_once_paints_nothing_once_the_pointer_left() {
     assert_eq!(paints_after_leaving(TipExit::Fade), [true, true], "by default it fades out");
     assert_eq!(paints_after_leaving(TipExit::AtOnce), [false, true], "at once, it is gone in the frame of the leave");
+}
+
+/// The shown tooltip's card, the size of its painted text, and how far the widest shadow reaches past the card.
+fn card(look: TipLook) -> (Rect, Vec2, f32) {
+    let (mut fixture, _) = rested(MIDDLE, TooltipAt::Control, Direction::Ltr, TipExit::Fade);
+    fixture.root_value(look).settle();
+    let tips = fixture.by_role(Role::TOOLTIP);
+    let [tip] = &tips[..] else { panic!("one tooltip shows, not {}", tips.len()) };
+    let tip = tip.rect;
+
+    let (mut text, mut shadow) = (Vec2::ZERO, 0.0_f32);
+    for shape in fixture.frame_shapes() {
+        match shape {
+            egui::Shape::Text(shape) if shape.galley.text() == TIP => text = shape.galley.size(),
+            egui::Shape::Rect(shape) if shape.blur_width > 0.0 && shape.rect.intersects(tip) => {
+                shadow = shadow.max(shape.visual_bounding_rect().bottom() - tip.bottom());
+            }
+            _ => {}
+        }
+    }
+    (tip, text, shadow)
+}
+
+#[trial]
+fn the_card_look_has_larger_text_more_air_and_a_shadow() {
+    let (plain, plain_text, _) = card(TipLook::Control);
+    let (card, text, shadow) = card(TipLook::Card);
+
+    assert!(text.y > plain_text.y && text.x > plain_text.x, "larger text: {text:?} {plain_text:?}");
+    assert!(card.height() > plain.height() && card.height() > text.y, "a taller card: {card:?} {plain:?}");
+    assert!(card.width() > text.x, "the text stays inside: {card:?} {text:?}");
+    assert!(shadow > 0.0, "a shadow past the card");
+}
+
+/// The tooltip `text` in the card look, shown by a button at `at` in `window`, and the button's rect.
+fn card_at(window: Vec2, at: Pos2, text: &'static str) -> (Rect, Rect) {
+    let button = Rect::from_center_size(at, BUTTON);
+    let mut fixture = Fixture::new(move |ui| {
+        let _ = Button::new("R").tooltip(text).show_at(ui, button);
+    });
+    fixture.window(window).root_value(TipLook::Card).settle();
+    fixture.frame(vec![moved(at)]).advance(DELAY).settle();
+    let tips = fixture.by_role(Role::TOOLTIP);
+    let [tip] = &tips[..] else { panic!("one tooltip shows, not {}", tips.len()) };
+    (tip.rect, button)
+}
+
+#[trial]
+fn the_card_look_keeps_a_gap_on_whichever_side_it_opens() {
+    let (tip, button) = card_at(WINDOW, MIDDLE, TIP);
+    assert!(tip.top() > button.bottom(), "clear of the button above it: {tip:?} {button:?}");
+    let (tip, button) = card_at(WINDOW, Pos2::new(MIDDLE.x, WINDOW.y - BUTTON.y), TIP);
+    assert!(tip.bottom() < button.top(), "and of the button below it where it opens above: {tip:?} {button:?}");
+}
+
+#[trial]
+fn a_long_card_wraps_before_it_spans_a_wide_window() {
+    const LONG: &str = "A tooltip that explains a setting in a few sentences. It says what the setting does, when it helps, and \
+                        what else changes with it, so its text would run on in one long line across a wide window.";
+    let wide = |width| card_at(Vec2::new(width, WINDOW.y), MIDDLE, LONG).0.width();
+    assert!((wide(3000.0) - wide(6000.0)).abs() < 1.0, "a wider window makes it no wider");
 }
