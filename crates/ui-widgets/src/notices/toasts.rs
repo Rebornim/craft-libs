@@ -45,7 +45,7 @@ impl ToastStack {
             // A passing toast is the inverse card with a close glyph; a decision is a floating card whose actions end
             // with a Close button, all buttons.
             let decision = toast.kind == ToastKind::Decision;
-            let compact = !decision && Env::of(ui).values.get::<PassingToast>() == PassingToast::Compact;
+            let compact = !decision && Env::of(ui).view().get::<PassingToast>() == PassingToast::Compact;
             let layout = if decision || compact { NoticeLayout::Card } else { NoticeLayout::Toast };
             // A compact toast is its text alone: the title reads as the message where there is no other
             let (title, message) = match (&toast.title, compact && toast.message.as_str().is_empty()) {
