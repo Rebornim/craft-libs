@@ -18,6 +18,7 @@ Opt-in looks for a property sheet. Every default stays as it was.
   let an inline `SliderField` shrink, so its label stays beside it. `StackedSliderLook::Close` brings a stacked field's
   slider up to its caption.
 - `SliderValueRoom` gives the flush values of a panel one room, so all its sliders end at one place.
+- `ChoiceLook::{Button, Outline}`: smaller check boxes and radio buttons, filled as a button or outlined in a quiet ink.
 
 ### craft-audio: check a WAV file from its header alone
 
