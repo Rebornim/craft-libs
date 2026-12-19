@@ -399,6 +399,8 @@ struct Plugin {
     refused_buttons: Vec<egui::PointerButton>,
     refused_keys: Vec<egui::Key>,
     held: Vec<egui::PointerButton>,
+    /// The agent is clicking: the person's pointer moves are kept from the window, so its hover stays the agent's
+    showing: bool,
     /// When the person last typed (a key or text the window took).
     typed: Option<f64>,
     /// How grey the stopped pointer is and how much the turning mark shows, eased.
@@ -1031,6 +1033,7 @@ impl Plugin {
         let working = showing || since < WORKING;
         let refuse = !self.stopped && (showing || (self.locked && since < REST));
         let mut gate = Gate::default();
+        self.showing = showing && !self.stopped;
         events.retain(|event| self.keep(event, refuse, working, now, &mut gate));
         if gate.refused > 0 && self.shaken.is_none_or(|at| now - at > SHAKE) {
             self.shaken = Some(now);
@@ -1062,6 +1065,7 @@ impl Plugin {
                 }
                 !refuse
             }
+            Event::PointerMoved(_) | Event::PointerGone => !self.showing,
             _ => true,
         }
     }
