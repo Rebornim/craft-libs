@@ -21,6 +21,13 @@
 //! with [`note`] and found again with [`noted`]. A control the app found itself, such as a menu item, is
 //! [`Stop::Press`] and lights up as it is clicked; the command runs on the last click, so the app closes a menu it
 //! opened when the command has run, not before.
+//!
+//! The person and the agent share the window. While the agent clicks through a command the person's own clicks, drags
+//! and keys are refused on the spot, never queued, and the pointer gives a small sideways shake; Esc is always taken
+//! and stops the agent ([`gate`]). A command the app does without its show, because its clicks would break what the
+//! person is doing, parks the pointer with a turning mark ([`quiet`]). Once stopped the pointer rests, grey, and every
+//! further command of the agent is refused ([`refused`]) until it calls [`RESUME`]. With [`set_locked`] the person's
+//! input is refused the whole time the agent works.
 
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};
@@ -91,6 +98,20 @@ const KEY_HOLD: f64 = 1.2;
 const KEY_BRIEF: f64 = 0.35;
 /// How many passes a place the app noted counts as drawn: one gone from the window is gone for the pointer.
 const NOTED: u64 = 2;
+/// How long the pointer shakes when the person's input is refused, and how far.
+const SHAKE: f64 = 0.45;
+const SHAKE_WIDTH: f32 = 3.2;
+/// How long the parked pointer's turning mark stays after a command the app did without its show.
+const BUSY: f64 = 1.5;
+/// How long after its last command the agent counts as working for Esc: the time it takes to think between commands.
+const WORKING: f64 = 5.0;
+/// The stopped pointer's colour.
+const GREY: Color32 = Color32::from_rgb(0x8b, 0x8e, 0x94);
+
+/// The method an agent calls to go on once the person stopped it with Esc and said so in the chat.
+pub const RESUME: &str = "agent.resume";
+/// The error every command of the agent gets once the person stopped it, until it calls [`RESUME`].
+pub const STOPPED: &str = "The person pressed Esc and stopped the agent. Ask them in the chat whether to go on, and only once they say so call agent.resume before any other command.";
 
 /// One thing the pointer does for a command.
 #[derive(Clone, Debug, PartialEq)]
@@ -361,6 +382,43 @@ struct Plugin {
     /// The app holds the show where it is ([`pause`]), and the time of the show's last step.
     paused: bool,
     stepped: Option<f64>,
+    /// The person stopped the agent with Esc: the pointer rests, grey, until the agent resumes.
+    stopped: bool,
+    /// The person's input is refused the whole time the agent works.
+    locked: bool,
+    /// The request the app does without its show ([`quiet`]), and until when the turning mark shows.
+    quiet: Option<usize>,
+    busy_until: f64,
+    /// When the person's input was last refused: the pointer shakes.
+    shaken: Option<f64>,
+    /// When the agent last worked: a command started, ran or was done without its show.
+    worked: Option<f64>,
+    /// The canvas the app named last, whose corner the pointer rests in.
+    canvas: Option<Rect>,
+    /// The person's buttons and keys whose press was refused, so that their release is too, and the buttons they hold.
+    refused_buttons: Vec<egui::PointerButton>,
+    refused_keys: Vec<egui::Key>,
+    held: Vec<egui::PointerButton>,
+    /// When the person last typed (a key or text the window took).
+    typed: Option<f64>,
+    /// How grey the stopped pointer is and how much the turning mark shows, eased.
+    grey: f32,
+    busy: f32,
+}
+
+/// What the person's own input did in a frame, as [`gate`] saw it.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct Gate {
+    /// Presses, keys and text of the person's that were refused (dropped) because the agent was clicking or the person's
+    /// input is locked.
+    pub refused: usize,
+    /// The person pressed Esc while the agent worked: the agent stopped, and the app takes back what the command it was
+    /// doing did so far.
+    pub stopped: bool,
+    /// A mouse button of the person's is held.
+    pub held: bool,
+    /// Seconds since the person last typed something the window took.
+    pub typed: Option<f64>,
 }
 
 /// One command the pointer acted out, for tests.
@@ -385,6 +443,68 @@ pub struct Played {
     /// What the command works on that was not on screen, so the pointer stayed put: each one a place the app could
     /// not find, or a button no control of the window is named for. Empty when everything was found.
     pub missed: Vec<String>,
+}
+
+/// Sorts the person's own input of a frame (`input`, before any injected input joins it): while the agent clicks
+/// through a command (`routing`, or the pointer's own show) or the person's input is locked while the agent works, their
+/// presses, keys, text and wheel are dropped and the pointer shakes. Esc always goes through, and stops an agent at
+/// work. The app calls it every frame from its raw input hook.
+pub fn gate(ctx: &Context, input: &mut egui::RawInput, routing: bool) -> Gate {
+    let now = ctx.input(|i| i.time);
+    let gate = ctx.with_plugin(|p: &mut Plugin| p.gate(&mut input.events, routing, now)).unwrap_or_default();
+    if gate.refused > 0 || gate.stopped {
+        ctx.request_repaint();
+    }
+    gate
+}
+
+/// Whether the person's input is refused the whole time the agent works: the app's setting.
+pub fn set_locked(ctx: &Context, locked: bool) {
+    ctx.with_plugin(|p: &mut Plugin| p.locked = locked);
+}
+
+/// Whether the person stopped the agent with Esc and it has not resumed.
+pub fn stopped(ctx: &Context) -> bool {
+    ctx.with_plugin(|p: &mut Plugin| p.stopped).unwrap_or(false)
+}
+
+/// The agent goes on after the person stopped it ([`RESUME`]): true when it was stopped.
+pub fn resume(ctx: &Context) -> bool {
+    ctx.request_repaint();
+    ctx.with_plugin(|p: &mut Plugin| std::mem::take(&mut p.stopped)).unwrap_or(false)
+}
+
+/// The request being acted out runs without its show, as the app does it at once: its clicks would break what the
+/// person is doing. The pointer parks with a turning mark.
+pub fn quiet(ctx: &Context) {
+    let now = ctx.input(|i| i.time);
+    ctx.with_plugin(|p: &mut Plugin| {
+        if let Some(act) = p.act.take() {
+            p.quiet = Some(act.id);
+        }
+        (p.keys, p.lit) = (None, None);
+        p.busy_until = now + BUSY;
+        p.worked = Some(now);
+    });
+    ctx.request_repaint();
+}
+
+/// The error a request from the agent gets now: the person stopped the agent, and the request changes something. Reading
+/// and [`RESUME`] are never refused.
+pub fn refused(request: &ControlRequest) -> Option<String> {
+    let link = request.link.as_ref()?;
+    if reads(&request.method, &request.params) {
+        return None;
+    }
+    link.ctx.with_plugin(|p: &mut Plugin| p.stopped).unwrap_or(false).then(|| STOPPED.to_owned())
+}
+
+/// A request that changes nothing: a question, a picture of the window, or [`RESUME`].
+fn reads(method: &str, params: &Value) -> bool {
+    method == RESUME
+        || method.ends_with("inspect")
+        || matches!(method, "engine.commands" | "ui.screenshot" | "ui.tree" | "ui.access")
+        || (matches!(method, "engine.execute" | "command" | "command.run" | "tools.call") && command(method, params).is_none())
 }
 
 /// Turns the pointer on or off for a window.
@@ -437,6 +557,7 @@ pub fn aim(ctx: &Context, work: impl FnOnce(&str, &Value, bool) -> Option<Work>)
     let now = ctx.input(|i| i.time);
     ctx.with_plugin(|p: &mut Plugin| {
         p.accent = found.accent.or(p.accent);
+        p.canvas = found.canvas.or(p.canvas);
         // Keys show while the command is acted out, and their moment after
         if let (Some(keys), Some(_)) = (&found.keys, &p.act) {
             p.keys = Some((ascii(&keys.text), now + keys.hold));
@@ -518,10 +639,16 @@ pub(crate) fn ready(request: &ControlRequest) -> bool {
     let centre = ctx.content_rect().center();
     let share = BUDGET.min(QUEUE_BUDGET / link.waiting.now().max(1) as f64);
     let ready = ctx.with_plugin(|p: &mut Plugin| {
-        if p.off {
+        // Stopped: the app refuses it ([`refused`]); done without its show: the app does it at once
+        if p.stopped {
+            p.act = None;
+            return true;
+        }
+        if p.off || p.quiet == Some(id) {
             return true;
         }
         if p.act.as_ref().is_none_or(|act| act.id != id) {
+            p.worked = Some(now);
             let count = p.ran.as_ref().filter(|(ran, at)| ran.command == command && now - at < AGAIN).map_or(1, |(ran, _)| ran.count + 1);
             p.follow_run(&command, count, now);
             // The keys of the command before go as this one starts
@@ -896,6 +1023,96 @@ impl Act {
 }
 
 impl Plugin {
+    /// The person's own input of a frame, sorted: see [`gate`].
+    fn gate(&mut self, events: &mut Vec<egui::Event>, routing: bool, now: f64) -> Gate {
+        let showing = self.act.is_some() || routing;
+        let since = self.worked.map_or(f64::INFINITY, |at| now - at);
+        let working = showing || since < WORKING;
+        let refuse = !self.stopped && (showing || (self.locked && since < REST));
+        let mut gate = Gate::default();
+        events.retain(|event| self.keep(event, refuse, working, now, &mut gate));
+        if gate.refused > 0 && self.shaken.is_none_or(|at| now - at > SHAKE) {
+            self.shaken = Some(now);
+        }
+        gate.held = !self.held.is_empty();
+        gate.typed = self.typed.map(|at| (now - at).max(0.0));
+        gate
+    }
+
+    /// Whether the person's `event` goes to the window: Esc always does, and stops an agent at work; the rest is refused
+    /// with `refuse`.
+    fn keep(&mut self, event: &egui::Event, refuse: bool, working: bool, now: f64, gate: &mut Gate) -> bool {
+        use egui::Event;
+        match event {
+            Event::Key { key: egui::Key::Escape, pressed: true, .. } => {
+                if working && !self.stopped {
+                    self.stop(now);
+                    gate.stopped = true;
+                }
+                true
+            }
+            Event::PointerButton { button, pressed, .. } => self.button(*button, *pressed, refuse, gate),
+            Event::Key { key, pressed, .. } => self.key(*key, *pressed, refuse, now, gate),
+            Event::Text(_) | Event::Paste(_) | Event::Copy | Event::Cut | Event::MouseWheel { .. } | Event::Zoom(_) => {
+                if refuse {
+                    gate.refused += 1;
+                } else if matches!(event, Event::Text(_) | Event::Paste(_)) {
+                    self.typed = Some(now);
+                }
+                !refuse
+            }
+            _ => true,
+        }
+    }
+
+    /// A press or release of the person's: a refused press takes its release with it.
+    fn button(&mut self, button: egui::PointerButton, pressed: bool, refuse: bool, gate: &mut Gate) -> bool {
+        if !pressed {
+            let refused = self.refused_buttons.iter().position(|b| *b == button).map(|at| self.refused_buttons.remove(at));
+            self.held.retain(|b| *b != button);
+            return refused.is_none();
+        }
+        if refuse {
+            self.refused_buttons.push(button);
+            gate.refused += 1;
+        } else if !self.held.contains(&button) {
+            self.held.push(button);
+        }
+        !refuse
+    }
+
+    /// A key of the person's: a refused press takes its release with it.
+    fn key(&mut self, key: egui::Key, pressed: bool, refuse: bool, now: f64, gate: &mut Gate) -> bool {
+        if !pressed {
+            return self.refused_keys.iter().position(|k| *k == key).map(|at| self.refused_keys.remove(at)).is_none();
+        }
+        if refuse {
+            if !self.refused_keys.contains(&key) {
+                self.refused_keys.push(key);
+            }
+            gate.refused += 1;
+        } else {
+            self.typed = Some(now);
+        }
+        !refuse
+    }
+
+    /// The pointer moves where it is: it shakes, or its turning mark turns.
+    fn lively(&self, now: f64) -> bool {
+        self.shaken.is_some_and(|at| now - at < SHAKE) || self.busy > 0.02 || now < self.busy_until
+    }
+
+    /// The person stopped the agent: what it was showing goes, and it rests, grey.
+    fn stop(&mut self, now: f64) {
+        self.stopped = true;
+        (self.act, self.quiet, self.keys, self.lit, self.failed) = (None, None, None, None, None);
+        (self.landed, self.landed_on) = (None, None);
+        self.ripples.clear();
+        if let Some(run) = self.run.as_mut() {
+            run.closed.get_or_insert(now);
+        }
+    }
+
     /// A run of the same command goes on, begins or ends as a command comes.
     fn follow_run(&mut self, command: &str, count: usize, now: f64) {
         let same = self.run.as_ref().is_some_and(|run| run.command == command && !run.over(now));
@@ -987,6 +1204,7 @@ impl Plugin {
                 .collect(),
         });
         self.failed = None;
+        self.worked = Some(now);
         self.ran = self.act.take().map(|act| (act, now));
         self.left = self.pos;
         true
@@ -1066,13 +1284,18 @@ impl Plugin {
             (Some((Leg::Trace(_), _)), _) => true,
             _ => false,
         };
-        let before = [self.near, self.behind, self.resting, self.pressed];
+        let before = [self.near, self.behind, self.resting, self.pressed, self.grey, self.busy];
         self.near = towards(self.near, near, 14.0, dt);
         self.behind = towards(self.behind, if hidden { 0.78 } else { 0.0 }, 9.0, dt);
         self.resting = towards(self.resting, if resting { 0.2 } else { 0.0 }, 6.0, dt);
         self.pressed = towards(self.pressed, if pressing { 0.15 } else { 0.0 }, if pressing { 38.0 } else { 20.0 }, dt);
-        self.settling = before.iter().zip([self.near, self.behind, self.resting, self.pressed]).any(|(a, b)| (a - b).abs() > 0.0005);
+        self.grey = towards(self.grey, if self.stopped { 1.0 } else { 0.0 }, 6.0, dt);
+        self.busy = towards(self.busy, if self.act.is_none() && now < self.busy_until && !self.stopped { 1.0 } else { 0.0 }, 8.0, dt);
+        let after = [self.near, self.behind, self.resting, self.pressed, self.grey, self.busy];
+        self.settling = before.iter().zip(after).any(|(a, b)| (a - b).abs() > 0.0005);
         let alpha = (1.0 - self.near) * (1.0 - self.behind);
+        // Stopped, it greys; red stays for a command that failed
+        let accent = mix(accent, GREY, self.grey);
         let colour = if self.failed.is_some() { FAILURE } else { accent };
 
         self.paint_lit(ctx, &painter, accent, place, now);
@@ -1122,7 +1345,8 @@ impl Plugin {
             let t = (now - at) as f32;
             if t < 0.45 { (t * 42.0).sin() * 2.0 * (1.0 - t / 0.45) } else { 0.0 }
         });
-        let pos = pos + vec2(shake, 0.0);
+        // The person's input refused: a small plain shake sideways, in the pointer's own colour
+        let pos = pos + vec2(shake + shaking(self.shaken, now), 0.0);
         // Squash and stretch as a command on many things lands
         let squash = self.landed.filter(|_| self.act.is_none()).map_or(0.0, |(_, at, _)| {
             let k = (now - at - AFTER) / SQUASH;
@@ -1144,6 +1368,7 @@ impl Plugin {
             _ => Job::Point,
         };
         let (fill, edge) = (colour.gamma_multiply(alpha), Color32::WHITE.gamma_multiply(alpha));
+        busy(&painter, pos + vec2(6.0, 9.0) * size, 17.0 * size, now, accent, self.busy * alpha);
         match job {
             Job::Point => arrow(&painter, pos, scale, fill, edge),
             Job::Draw => glyph(&painter, pos, scale, CROSS, false, fill, edge),
@@ -1284,10 +1509,15 @@ impl egui::Plugin for Plugin {
         {
             self.pos = Some(from.lerp(to, ease(((now - at) / AFTER).min(1.0))));
         }
-        // After a quiet spell it parks in the canvas corner, a little smaller, until the next job
+        // After a quiet spell it parks in the canvas corner, a little smaller, until the next job; stopped, or busy with a
+        // command done without its show, it parks at once
         let quiet =
             self.act.is_none() && self.failed.is_none() && self.ran.as_ref().is_some_and(|(ran, at)| now - at > REST && ran.work.rests_at.is_none());
-        if quiet && let Some(canvas) = self.ran.as_ref().and_then(|(ran, _)| ran.work.canvas) {
+        let aside = self.act.is_none() && (self.stopped || now < self.busy_until);
+        let canvas = self.ran.as_ref().and_then(|(ran, _)| ran.work.canvas).or(self.canvas).or_else(|| aside.then(|| ctx.content_rect()));
+        if (quiet || aside)
+            && let Some(canvas) = canvas
+        {
             let corner = canvas.right_bottom() - vec2(76.0, 48.0);
             let (from, began) = *self.park.get_or_insert((self.pos.unwrap_or(corner), now));
             self.pos = Some(from.lerp(corner, smoothstep((now - began) / PARK)));
@@ -1295,6 +1525,7 @@ impl egui::Plugin for Plugin {
             self.park = None;
         }
         if self.act.is_none()
+            && !aside
             && let Some(at) = self.ran.as_ref().and_then(|(ran, _)| ran.work.rests_at)
         {
             self.pos = Some(at);
@@ -1302,7 +1533,7 @@ impl egui::Plugin for Plugin {
         let Some(pos) = self.pos else { return };
         self.paint(&ctx, now, pos);
         self.paint_keys(&ctx, now, pos);
-        let busy = self.act.is_some() || self.run.is_some() || !self.ripples.is_empty() || self.settling || self.keys.is_some();
+        let busy = self.act.is_some() || self.run.is_some() || !self.ripples.is_empty() || self.settling || self.keys.is_some() || self.lively(now);
         if busy {
             ctx.request_repaint();
         } else if let Some((_, at)) = &self.ran {
@@ -1454,6 +1685,32 @@ fn check(painter: &egui::Painter, at: Pos2, size: f32, k: f32, accent: Color32, 
         }
         painter.add(Shape::line(line.clone(), stroke));
     }
+}
+
+/// How far sideways the pointer is as it shakes off the person's refused input.
+fn shaking(since: Option<f64>, now: f64) -> f32 {
+    let t = since.map_or(f32::INFINITY, |at| (now - at) as f32);
+    if (0.0..SHAKE as f32).contains(&t) { (t * 42.0).sin() * SHAKE_WIDTH * (1.0 - t / SHAKE as f32) } else { 0.0 }
+}
+
+/// Busy where it rests, doing a command without its show: a short arc turning round it, no words.
+fn busy(painter: &egui::Painter, centre: Pos2, r: f32, now: f64, accent: Color32, alpha: f32) {
+    if alpha <= 0.02 {
+        return;
+    }
+    let from = (now * 5.2 % std::f64::consts::TAU) as f32;
+    painter.circle_stroke(centre, r, Stroke::new(1.0, Color32::WHITE.gamma_multiply(0.25 * alpha)));
+    arc(painter, centre, r, from, from + 1.9, Stroke::new(2.4, accent.gamma_multiply(0.9 * alpha)));
+}
+
+/// `a` turned `k` (0 to 1) of the way to `b`.
+fn mix(a: Color32, b: Color32, k: f32) -> Color32 {
+    if k <= 0.0 {
+        return a;
+    }
+    let k = k.min(1.0);
+    let channel = |x: u8, y: u8| (f32::from(x) + (f32::from(y) - f32::from(x)) * k).round() as u8;
+    Color32::from_rgba_unmultiplied(channel(a.r(), b.r()), channel(a.g(), b.g()), channel(a.b(), b.b()), a.a())
 }
 
 /// Black or white, whichever reads on `on`.
