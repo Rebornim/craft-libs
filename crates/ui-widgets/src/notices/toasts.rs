@@ -89,7 +89,11 @@ impl ToastStack {
                 let word = CommonWords::word(CLOSE).map_or(Label::Empty, Label::Word);
                 notice = notice.action(NoticeAction::new(word).part("close"));
             }
-            let out = notice.show(ui);
+            let out = if compact {
+                crate::runtime::env::with_env(ui, |overrides| overrides.text_size = Some(craft_theme::TextSize::Medium), |ui| notice.show(ui))
+            } else {
+                notice.show(ui)
+            };
             let end = match (out.action, out.dismissed) {
                 (Some(taken), _) if Some(taken) == close => Some(ToastEnd::Dismissed),
                 (Some(taken), _) => Some(ToastEnd::Action(taken)),

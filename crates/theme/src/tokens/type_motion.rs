@@ -129,7 +129,7 @@ impl TypeTokens {
             TypeRole::Display => self.display,
             TypeRole::PageTitle => self.page_title,
             TypeRole::TabTitle => TypeStyle { font: FontSlot::UiCondensed, ..self.label },
-            TypeRole::MessageTitle => self.message_title,
+            TypeRole::MessageTitle => TypeStyle { font: FontSlot::UiSemibold, ..self.message_title },
             TypeRole::MessageBody => self.message_body,
         }
     }

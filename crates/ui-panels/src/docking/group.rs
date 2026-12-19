@@ -781,7 +781,7 @@ impl<P: Clone + PartialEq + Debug + Hash + Send + Sync + 'static> Component for 
     /// [`PanelTabLook::Underline`] tabs, in the strip's middle.
     fn parts(&mut self, _: Rect, cx: &mut PartsCx<'_, Self>) {
         let Some(mut slot) = cx.header_slot(HeaderEdge::End) else { return };
-        let line = cx.tokens.size.panel_header;
+        let line = cx.tokens.size.panel_header + if self.centered_title { 12.0 } else { 0.0 };
         if self.centered_title {
             self.centered_header_height = Some(slot.height().max(line));
             slot.max.y = slot.max.y.min(slot.min.y + line);
@@ -1120,7 +1120,7 @@ impl<P: Clone + Hash + Send + Sync + PartialEq + Debug + 'static> Container for 
         let mut extra = self.extra.take();
         let env = crate::runtime::env::Env::of(ui);
         let rtl = env.direction.is_rtl();
-        let (line, gap) = (env.tokens.size.panel_header, env.tokens.space.gap.item);
+        let (line, gap) = (env.tokens.size.panel_header + if self.centered_title { 12.0 } else { 0.0 }, env.tokens.space.gap.item);
         ui.set_min_height(line);
         let surface_pressed = cx.surface_pressed();
         // A raw egui layout: the host's items and the tab row sit side by side, and the header column's flow facts are
@@ -1340,7 +1340,19 @@ impl<P: Clone + Hash + Send + Sync + PartialEq + Debug + 'static> Container for 
             && let Some(strip) = self.strip.as_mut()
         {
             let pad = if self.host_body { Pad::None } else { Pad::Regular };
-            let _ = Stack::new().fill_width().surface(SurfaceKind::Panel).pad(pad).show(ui, |ui, _| strip(ui, &mut *cx));
+            if self.centered_title {
+                // The strip takes the group's whole width, also under the header's buttons
+                let top = ui.min_rect().bottom();
+                let room = Rect::from_min_max(Pos2::new(cx.rect.left(), top), Pos2::new(cx.rect.right(), ui.max_rect().bottom().max(top + 400.0)));
+                let mut child = ui.new_child(egui::UiBuilder::new().max_rect(room).layout(egui::Layout::top_down(egui::Align::Min)));
+                let clip = ui.clip_rect();
+                child.set_clip_rect(Rect::from_min_max(Pos2::new(cx.rect.left(), clip.top()), Pos2::new(cx.rect.right(), clip.bottom())));
+                let _ = Stack::new().fill_width().surface(SurfaceKind::Panel).pad(pad).show(&mut child, |ui, _| strip(ui, &mut *cx));
+                let bottom = child.min_rect().bottom();
+                ui.set_min_height(bottom - ui.min_rect().top());
+            } else {
+                let _ = Stack::new().fill_width().surface(SurfaceKind::Panel).pad(pad).show(ui, |ui, _| strip(ui, &mut *cx));
+            }
         }
     }
 }

@@ -194,6 +194,9 @@ impl Flyout {
         let overlay = self.overlay(top_left, ui.is_rtl());
         self.props = self.props.mount(Mount::Layer(overlay));
         let shown = ui.show_container(popup, self, |ui, cx| {
+            // A settings popup opens at most this tall and scrolls
+            let titled = crate::runtime::env::Env::of(ui).get::<crate::buttons::ActiveLook>() == crate::buttons::ActiveLook::Tint;
+            let room = if titled { room.min(690.0) } else { room };
             // A height the user gave takes a measure only for its limit.
             let measured = if sized && growth.is_none() { None } else { body(ui, cx, GroupAt::Measure(size.x)) };
             let most = measured.zip(growth).map(|(height, growth)| (height + growth).max(least).min(room));

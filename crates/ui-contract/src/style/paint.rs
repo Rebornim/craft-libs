@@ -243,6 +243,12 @@ pub(crate) fn scroll_bar_look(tokens: &UiTokens, rest: super::ScrollBarRest) -> 
     let look = scroll_bar_look_of(tokens, ScrollBarKind::Floating);
     match rest {
         super::ScrollBarRest::Thin => look,
+        super::ScrollBarRest::Hidden => {
+            let c = &tokens.color;
+            let clear = style_color(Rgba::TRANSPARENT);
+            let thumb = Stateful::new(clear).off(craft_theme::States::new(clear, style_color(c.text.muted), style_color(c.text.normal), clear));
+            ScrollBarLook { thumb, ..look }
+        }
         super::ScrollBarRest::Solid => {
             // A bar that always shows stays quiet as the docked bar's thumb does, on a tinted track.
             ScrollBarLook {

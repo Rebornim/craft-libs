@@ -626,6 +626,8 @@ impl<'a, P: Value + Hash + Debug + 'static> IconicColumn<'a, P> {
         let (group_at, _) = *self.flat().get(at)?;
         let icons = self.laid.as_ref()?.cells.iter().find(|(group, _, _)| *group == group_at)?.2.top();
         let group = self.flyout_group(at)?;
+        let own = group.active_panel().map(|panel| (self.spec)(panel).limits.min.x).filter(|width| *width > 340.0);
+        let expanded = own.unwrap_or(expanded);
         let width = group.flyout_width.filter(|width| width.is_finite() && *width > 0.0).unwrap_or(expanded).max(least.x).min(bounds.width());
         let fixed = group.flyout_height.is_some_and(|height| height.is_finite() && height >= 0.0);
         let height = self.flyout_height(&group, sizes).max(least.y).min(bounds.height());

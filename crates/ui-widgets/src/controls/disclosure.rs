@@ -20,8 +20,8 @@ const ARM: f32 = 0.1;
 const ARROW_BASE: f32 = 0.55;
 const ARROW_DEPTH: f32 = 0.35;
 /// The disclosure triangle's base and depth, as shares of the glyph rect's side.
-const TRIANGLE_BASE: f32 = 0.52;
-const TRIANGLE_DEPTH: f32 = 0.31;
+const TRIANGLE_BASE: f32 = 0.64;
+const TRIANGLE_DEPTH: f32 = 0.38;
 
 /// Which arrow a [`DisclosureGlyph`] draws.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, crate::contract::MemoProps)]
@@ -174,7 +174,7 @@ impl DisclosureGlyph {
     /// disabled control, a selected row, text on a fill) keeps its colour. The submenu arrow reads in its row's text
     /// colour.
     fn tone(&self, tokens: &UiTokens, ink: Color32) -> Color32 {
-        let quiet = self.form != ArrowForm::Submenu;
+        let quiet = self.form != ArrowForm::Submenu && self.open < 1.0;
         if quiet && ink == ink_color(tokens, crate::style::Ink::OnPanel) { rgba_color(tokens.color.text.muted) } else { ink }
     }
 }
