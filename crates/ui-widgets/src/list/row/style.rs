@@ -58,6 +58,8 @@ pub struct ListRowStyle {
     pub(super) toggle_box_fill: StyleColor,
     /// The frame at the edge of each thumbnail's slot, around its picture: `line.frame`, `stroke.thin` wide.
     pub(super) thumb_frame: StyleColor,
+    /// The edge of a targeted thumbnail in the soft dress.
+    pub(super) thumb_target: StyleColor,
     /// The rule of a separator row and its room, as a menu's separator has.
     pub(super) separator: SeparatorRule,
     /// A job card's fill ([`ProgressLayout::Card`](super::ProgressLayout::Card)), which it paints under the room it
@@ -210,6 +212,29 @@ impl std::hash::Hash for TreeIndent {
     }
 }
 
+/// How a row of thumbnails dresses its parts. A host sets it on the scope of a list (`with_env`).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, crate::runtime::env::EnvValue, crate::contract::MemoProps)]
+#[env(style)]
+#[non_exhaustive]
+pub enum RowDress {
+    /// Square framed thumbnails, toggle cells filled edge to edge at the row's start, and rows on one ground.
+    #[default]
+    Standard,
+    /// Rounded thumbnails edged as a button, the targeted one in the accent; a filled toggle as a small rounded chip that
+    /// indents with its row; guide lines from a group to its rows; and every second row a step lighter.
+    Soft,
+}
+
+/// How much of the hover tint every second row of the soft dress shows at rest.
+const SOFT_STRIPE: f32 = 0.45;
+/// How much of the faint ink a soft row's detail line shows over the panel.
+const SOFT_DETAIL: f32 = 0.78;
+
+/// The ink of a soft row's detail line.
+pub(super) fn soft_detail(cx: &StyleCx<'_>) -> Rgba {
+    over(cx.tokens.color.text.faint.faded(SOFT_DETAIL), cx.tokens.color.surface.panel)
+}
+
 /// What the row fill depends on.
 #[derive(Clone, Copy)]
 pub(super) struct FillKey {
@@ -224,7 +249,13 @@ pub(super) struct FillKey {
 pub(super) fn fill_of(cx: &StyleCx<'_>, key: FillKey) -> Stateful<StyleColor> {
     let state = &cx.tokens.color.state;
     let clear = Rgba::TRANSPARENT;
-    let rest = if key.striped { state.stripe } else { clear };
+    let soft = key.layer && cx.env::<RowDress>() == RowDress::Soft;
+    let rest = match () {
+        _ if soft && key.striped => over(state.hover.faded(SOFT_STRIPE), cx.tokens.color.surface.page),
+        _ if soft => cx.tokens.color.surface.page,
+        _ if key.striped => state.stripe,
+        _ => clear,
+    };
     // A host's tint (`HoverTint`) stands in for the theme's hover token on the scope it set it on; `None` keeps the token.
     let hover = match cx.env::<HoverTint>().0 {
         Some(tint) => Rgba(tint.0.to_array()),
@@ -233,7 +264,7 @@ pub(super) fn fill_of(cx: &StyleCx<'_>, key: FillKey) -> Stateful<StyleColor> {
     let c = |rgba: Rgba| cx.color(rgba);
     // `over` keeps the alpha of what is under it, so over a clear rest the tint is the token itself.
     let tinted = if rest.a() == 0 { hover } else { over(hover, rest) };
-    let pressed = if rest.a() == 0 { state.pressed } else { over(state.pressed, rest) };
+    let pressed = if soft { tinted } else if rest.a() == 0 { state.pressed } else { over(state.pressed, rest) };
     // A host's tint (`SelectedTint`) lies over the selection's fills on the scope it set it on; `None` keeps them.
     let selection = |token: Rgba| match cx.env::<SelectedTint>().0 {
         Some(tint) => over(Rgba(tint.0.to_srgba_unmultiplied()), token),

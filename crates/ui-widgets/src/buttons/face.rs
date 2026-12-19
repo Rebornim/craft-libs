@@ -457,6 +457,9 @@ pub fn icon_face(cx: &StyleCx<'_>) -> IconFace {
     icon_face_on(cx, &active_parts(cx, look))
 }
 
+/// How much of the accent `ActiveLook::Tint` lays over the panel.
+const TINT_SHARE: f32 = 0.4;
+
 /// The on plate, edge and ink of `look`.
 pub(super) fn active_parts(cx: &StyleCx<'_>, look: ActiveLook) -> VariantParts {
     match look {
@@ -467,6 +470,11 @@ pub(super) fn active_parts(cx: &StyleCx<'_>, look: ActiveLook) -> VariantParts {
         ActiveLook::Solid => solid_parts(cx),
         ActiveLook::Ink => glyph_parts(cx, Some(cx.tokens.color.accent.text)),
         ActiveLook::Bare => glyph_parts(cx, None),
+        ActiveLook::Tint => {
+            let color = &cx.tokens.color;
+            let fill = craft_theme::over(color.accent.indicator.faded(TINT_SHARE), color.surface.panel);
+            VariantParts { edge: on_parts(cx).edge, ..filled_parts(cx, fill, color.text.normal) }
+        }
     }
 }
 

@@ -67,9 +67,20 @@ const TYPE_INK: Color32 = Color32::from_rgb(0x28, 0x28, 0x28);
 /// composites a picture over the grid itself (a thumbnail blended in linear light) takes the same two colours.
 pub const LAYER_THUMB_CHECKER: [Color32; 2] = [Color32::from_gray(255), Color32::from_gray(204)];
 
+/// Whether the row wears the soft dress.
+fn soft(painter: &ContentPainterCx<'_>) -> bool {
+    painter.style_cx().env::<craft_ui::list::RowDress>() == craft_ui::list::RowDress::Soft
+}
+
 /// How a layer's picture paints: over the layer thumbnail grid.
-fn layer_picture() -> PicturePaint {
-    let [light, dark] = LAYER_THUMB_CHECKER;
+fn layer_picture(painter: &ContentPainterCx<'_>) -> PicturePaint {
+    let cx = painter.style_cx();
+    let color = &cx.tokens.color;
+    let [light, dark] = if soft(painter) {
+        [paint_color(craft_theme::over(color.state.hover.faded(0.6), color.surface.sunken)), paint_color(color.surface.sunken)]
+    } else {
+        LAYER_THUMB_CHECKER
+    };
     PicturePaint::default().grid(Checker::new().colors(DataColor::new(light), DataColor::new(dark)))
 }
 /// A frame's shape cell with no picture yet: the mid grey of the document outside the frame, the same in every theme.
@@ -281,6 +292,15 @@ const DISCLOSURE_CLOSED: DisclosureGlyph = DisclosureGlyph::new(0.0);
 /// The disclosure badge of a thumbnail that opens a sub-row group ([`LayerInfo::stack_thumbs`]): the framework's
 /// disclosure glyph, pointing down while the group is `open`, in the badge box.
 fn paint_stack_badge(painter: &ContentPainterCx<'_>, rect: Rect, open: bool) {
+    if soft(painter) {
+        let tokens = painter.style_cx().tokens;
+        let side = tokens.size.icon.glyph_sm.min(rect.width());
+        let area = Rect::from_min_size(rect.max - vec2(side, side), vec2(side, side));
+        painter.painter.rect_filled(area, tokens.shape.radius.sm, paint_color(tokens.color.surface.control));
+        let icon = IconId::new(if open { "chevron_down" } else { "chevron_right" });
+        painter.icon(area, &IconSpec::svg(icon).data_color(DataColor::new(paint_color(tokens.color.text.normal))));
+        return;
+    }
     let (area, _) = badge_box(painter, rect);
     let side = painter.style_cx().tokens.size.icon.glyph_sm.min(area.width());
     let glyph = Rect::from_center_size(area.center(), vec2(side, side));
@@ -542,7 +562,7 @@ fn layer_row<'r, T: LayerTree>(cx: &'r PanelContext<'r, T>, id: &T::Id) -> ListR
             |part: LayerPart| info.stack_thumbs.iter().find(|(shown, _)| *shown == part).map(|(_, group)| cx.tree.sub_rows_open(id, *group));
         let (layer, kind, badge, stack) = (id.clone(), info.kind, info.thumb_badge, stack_badge(first));
         row = row.thumb_inked(size, move |painter, rect, ink| {
-            let painted = paint_picture(host, &LayerThumb::pixels(layer, contents), painter, rect, &layer_picture());
+            let painted = paint_picture(host, &LayerThumb::pixels(layer, contents), painter, rect, &layer_picture(painter));
             if frame {
                 paint_frame_cell(painter, rect, painted);
                 if let Some(open) = stack {
@@ -570,7 +590,7 @@ fn layer_row<'r, T: LayerTree>(cx: &'r PanelContext<'r, T>, id: &T::Id) -> ListR
             let (layer, stack) = (id.clone(), stack_badge(LayerPart::FrameContent));
             let aspect = fit.and_then(|_| cx.tree.thumb_aspect(&LayerThumb::frame_content(id.clone(), contents)));
             row = with_extra(row, aspect, move |painter, rect| {
-                if !paint_picture(host, &LayerThumb::frame_content(layer, contents), painter, rect, &layer_picture()) {
+                if !paint_picture(host, &LayerThumb::frame_content(layer, contents), painter, rect, &layer_picture(painter)) {
                     painter.painter.rect_filled(rect.round_to_pixels(painter.pixels_per_point()), 0.0, FRAME_PLACEHOLDER);
                 }
                 if let Some(mark) = badge {

@@ -754,6 +754,7 @@ impl<'a, T: LayerTree> LayersPanel<'a, T> {
             selected_tint,
             selected_edge,
             eye_fill,
+            soft: Env::of(ui).get::<craft_ui::list::RowDress>() == craft_ui::list::RowDress::Soft,
             quiet_mask_slot,
             deletable,
             focus_rows_on_press,

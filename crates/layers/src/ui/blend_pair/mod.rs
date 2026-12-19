@@ -180,7 +180,8 @@ impl BlendPair {
         let field = percent_number(name, self.opacity, !self.off, self.off.then_some(reason));
         let field = match self.arrangement {
             BlendArrangement::Stacked => field.popup_slider(PERCENT),
-            BlendArrangement::Inline | BlendArrangement::StackedText => field.look(FieldLook::Inline).sizing(Sizing::Content),
+            BlendArrangement::Inline => field.look(FieldLook::Inline).sizing(Sizing::Content),
+            BlendArrangement::StackedText => field.look(FieldLook::Inline).sizing(Sizing::Content).commit_decimals(0),
         };
         if self.off { field.description(reason.as_str()) } else { field }
     }

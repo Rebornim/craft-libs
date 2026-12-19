@@ -132,6 +132,8 @@ pub enum ActiveLook {
     /// No plate or edge: the glyph alone, in its own colour on and off; the toggle's on icon tells the states apart (an
     /// effect's on/off switch, `fx` and a struck-out `fx`). A segment that is on keeps the pressed fill.
     Bare,
+    /// A tint of the accent on the panel with the accent's edge, and the glyph in the normal text colour.
+    Tint,
 }
 
 /// How a toggle button that shows a text label shows that it is on, where an app's labelled toggles had another on

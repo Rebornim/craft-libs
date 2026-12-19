@@ -155,6 +155,18 @@ impl NumberLook {
     }
 }
 
+/// The ink of a number that reads as text on its row (`FieldLook::Inline`).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, crate::runtime::env::EnvValue, crate::contract::MemoProps)]
+#[env(style)]
+#[non_exhaustive]
+pub enum InlineInk {
+    /// `accent.text`, so the number reads as one that can be edited.
+    #[default]
+    Accent,
+    /// The row's own text colour.
+    Normal,
+}
+
 /// What a number field's width holds.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
 #[non_exhaustive]
@@ -909,7 +921,7 @@ impl<'a, V: NumberValue + 'static> NumberField<'a, V> {
         }
         let inline = self.field_look == super::FieldLook::Inline;
         self.options.tabular = inline;
-        self.options.ink = inline.then_some(Ink::Accent);
+        self.options.ink = (inline && env.get::<InlineInk>() == InlineInk::Accent).then_some(Ink::Accent);
         self.options.inline = inline;
         self.options.arrows_from_end = inline;
         self.options.select_on_focus |= inline;

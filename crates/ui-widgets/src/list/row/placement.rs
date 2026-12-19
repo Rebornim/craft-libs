@@ -1,7 +1,7 @@
 //! Where a row's parts lie: its sizes, bands and the placement of label, cells and trailing items.
 
 use super::show::{TOGGLE_CELL, named};
-use super::style::{ListRowStyle, ThumbAir, ThumbRows, TreeIndent};
+use super::style::{ListRowStyle, RowDress, ThumbAir, ThumbRows, TreeIndent};
 use super::thumb::{Thumb, ThumbAspect, ThumbSize, ThumbTargetLook, target_at};
 use super::trailing::{TrailingFace, TrailingItem, trailing_run};
 use super::{LabelLeast, LeadAlign, ListRow, ProgressLayout, StripeLook};
@@ -26,6 +26,8 @@ pub(super) struct Sizes {
     pub(super) row: f32,
     /// The slot of an icon or a toggle cell's mark.
     pub(super) icon: f32,
+    /// The soft dress (`RowDress::Soft`).
+    pub(super) soft: bool,
     /// A level of indent (`TreeIndent`, else `ThumbRows`).
     indent: f32,
     /// The side the row's icon and its toggle marks draw at in their slots: the control's icon side, the small
@@ -102,11 +104,12 @@ impl Sizes {
         let set_indent = cx.env::<TreeIndent>().step();
         Sizes {
             row,
+            soft: cx.env::<RowDress>() == RowDress::Soft,
             icon,
             // (a host's step must be a real length: `+inf` would make a depth-0 row's `0 * step` a NaN and fail every fit)
             indent: if set_indent.is_finite() && set_indent > 0.0 { set_indent } else { own_indent },
             mark: if sub_row { small.icon } else { icon },
-            pad: if place { tokens.space.pad.roomy } else { control.pad_x },
+            pad: if cx.env::<RowDress>() == RowDress::Soft && !sub_row { 0.0 } else if place { tokens.space.pad.roomy } else { control.pad_x },
             gap: if place { control.gap.max(tokens.space.gap.section) } else { control.gap },
             trailing_pad: tokens.space.pad.regular,
             min_label: match label_least {
@@ -516,6 +519,11 @@ impl ListRow<'_> {
         (band, band.top() + top)
     }
 
+    /// The groups the row stands in.
+    pub(super) fn levels(&self) -> usize {
+        self.depth.unwrap_or(0) as usize
+    }
+
     /// The levels of indent: a leaf inside a group indents one more level, past its parent's disclosure column.
     fn steps(&self) -> usize {
         // A sub-row's indent comes before its toggle cells (`sub_steps`); its label follows them.
@@ -577,6 +585,9 @@ impl ListRow<'_> {
     pub(super) fn indent_full(&self, sizes: &Sizes) -> f32 {
         // A leaf's extra step (`tree_steps`) passes its parent's disclosure column, an icon slot wide; the others are
         // levels.
+        if sizes.soft {
+            return 0.0;
+        }
         let steps = self.steps();
         let past_disclosure = usize::from(steps > 0 && self.group.is_none());
         // A fitted thumbnail's clip room is its marker column alone (`place_in`).
@@ -722,10 +733,10 @@ impl ListRow<'_> {
         };
         let full = &widths.items;
         let moved;
-        let cells_of = if self.sub_row {
+        let cells_of = if self.sub_row || sizes.soft {
             let toggle = |key: &ColumnKey| self.toggle_columns.contains(key) || self.toggles.iter().any(|toggle| toggle.column == *key);
             let mut cells = columns.to_vec();
-            craft_behavior::sub_row_cells(&mut cells, toggle, self.sub_steps as f32 * sizes.indent, rtl);
+            craft_behavior::sub_row_cells(&mut cells, toggle, if self.sub_row { self.sub_steps } else { self.levels() } as f32 * sizes.indent, rtl);
             moved = cells;
             &moved[..]
         } else {
@@ -920,6 +931,7 @@ const FIXED_ADVANCE: f32 = 10.0;
 pub fn placement_under_fixed_sizes(row: &ListRow<'_>, width: f32, rtl: bool) -> RowPlacement {
     let sizes = Sizes {
         row: 20.0,
+        soft: false,
         icon: 16.0,
         indent: 16.0,
         mark: 16.0,

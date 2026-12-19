@@ -86,7 +86,8 @@ impl Component for ListRow<'_> {
             // The collection's current item is framed in the accent, as a grid's current tile is; a selected layer row
             // is outlined where its fill alone does not show.
             let edge = Stateful::new(c(clear)).when(Flags::CURRENT, c(colors.accent.indicator));
-            let edge = if key.layer { edge.when(Flags::SELECTED, c(selected_outline(cx))) } else { edge };
+            let soft = cx.env::<super::style::RowDress>() == super::style::RowDress::Soft;
+            let edge = if key.layer && !soft { edge.when(Flags::SELECTED, c(selected_outline(cx))) } else { edge };
             surface = surface.border(edge, tokens.stroke.thin);
         }
         if form == RowForm::Option {
@@ -138,6 +139,7 @@ impl Component for ListRow<'_> {
             detail: TextLook::new(
                 TypeRole::Caption,
                 match key.detail_tone {
+                    Tone::Neutral if cx.env::<super::style::RowDress>() == super::style::RowDress::Soft => ink(super::style::soft_detail(cx)),
                     Tone::Neutral => ink(text.faint),
                     Tone::Good => ink(colors.status.good.on_neutral),
                     Tone::Warn => ink(colors.status.warn.on_neutral),
@@ -152,7 +154,8 @@ impl Component for ListRow<'_> {
             accent_text: c(colors.accent.text),
             toggle_box: c(colors.line.control_edge),
             toggle_box_fill: c(colors.surface.sunken),
-            thumb_frame: c(colors.line.frame),
+            thumb_frame: c(if sizes.soft { colors.line.button_edge } else { colors.line.frame }),
+            thumb_target: c(colors.accent.indicator),
             separator: crate::display::divider::SeparatorRule::of(cx),
             card_fill,
             sizes,

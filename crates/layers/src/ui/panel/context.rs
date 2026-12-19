@@ -127,6 +127,8 @@ pub(super) struct PanelContext<'a, T: LayerTree> {
     pub(super) selected_edge: Option<craft_ui::style::DataColor>,
     /// The host's fill of a visible layer's eye cell; `None` leaves it unfilled.
     pub(super) eye_fill: Option<craft_ui::style::DataColor>,
+    /// The rows wear the soft dress (`RowDress::Soft`).
+    pub(super) soft: bool,
     /// The empty mask slot is a small outline with no glyph.
     pub(super) quiet_mask_slot: bool,
     /// Delete and Backspace in the rows are reported.
