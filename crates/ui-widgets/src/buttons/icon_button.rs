@@ -351,8 +351,8 @@ impl Component for IconButton<'_> {
             let top = |radius| CornerRadius { sw: 0, se: 0, ..UiTokens::corner(radius) };
             let radius = f32::from(cx.style.surface.radius.nw);
             let inside = egui::Rect::from_min_max(cx.rect.min + Vec2::splat(TAB_EDGE), Pos2::new(cx.rect.right() - TAB_EDGE, cx.rect.bottom()));
-            draw.fill(&PaintShape::Rect(cx.rect, top(radius)), edge);
-            draw.fill(&PaintShape::Rect(inside, top(radius - TAB_EDGE)), fill);
+            draw.fill(&PaintShape::Rect(cx.rect, top(radius)), StyleColor(edge));
+            draw.fill(&PaintShape::Rect(inside, top(radius - TAB_EDGE)), StyleColor(fill));
         }
         let ink = cx.resolve(&cx.style.glyph.color);
         if mark == Some(PopupMark::Beside) {
