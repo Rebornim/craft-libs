@@ -546,6 +546,8 @@ fn menu_at(ctx: &egui::Context, at: egui::Pos2) -> Option<Rect> {
 
 /// Padding beside and above the text of a [`TipLook::Card`], its corners, and its text's size in points.
 const CARD_PAD: Vec2 = Vec2::new(7.0, 6.0);
+/// Padding below the text, whose line sits a little high in its row.
+const CARD_PAD_BELOW: f32 = 6.5;
 const CARD_RADIUS: u8 = 8;
 const CARD_TEXT: f32 = 13.0;
 /// The least height of a [`TipLook::Card`]: one line of its text and the air above and below.
@@ -691,7 +693,7 @@ impl Component for TipText<'_> {
         let (surface, card, text_scale, shadow_alpha) = match cx.env::<TipLook>() {
             TipLook::Control => (plain.kind(SurfaceKind::Popup), control, 1.0, 0),
             TipLook::Card => {
-                let mut card = control.padding(craft_behavior::Insets::new(CARD_PAD.x, CARD_PAD.x, CARD_PAD.y, CARD_PAD.y));
+                let mut card = control.padding(craft_behavior::Insets::new(CARD_PAD.x, CARD_PAD.x, CARD_PAD.y, CARD_PAD_BELOW));
                 card.min_size.y = CARD_HEIGHT;
                 card.max_width = Some(CARD_TEXT_WIDTH);
                 let edge = Stateful::new(cx.color(cx.tokens.color.line.divider));
