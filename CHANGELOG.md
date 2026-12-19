@@ -158,6 +158,14 @@ All crates share the workspace version. See [the versioning policy](docs/version
   straight edges. 3:2, 4:3 and square sources get `base_detail_radius` unchanged. It is opt-in: `plane_sigmas` and
   `tone_base_detail` are unchanged, so existing edits render as before until a consumer takes it under a new rendering
   process.
+### craft-ui-contract: tooltip places, and tooltips that leave at once
+
+- `TooltipAt::AboveEnd` puts a tooltip above its control, end edge on end edge, so one at the end of a panel grows back
+  over the panel; without the room above it stands before the control. `TooltipAt::Before` puts it before the control,
+  centred on its line. The default stays below the control.
+- `TipExit` sets how tooltips leave. The default `Fade` keeps today's fade; `AtOnce`, which an app sets at its root,
+  removes a tooltip in the pass that stops wanting it.
+
 ### craft-ui-widgets
 
 - `Select::mixed_label` sets the word a select shows while its value is mixed; without it the select keeps the
