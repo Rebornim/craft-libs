@@ -499,9 +499,10 @@ pub fn refused(request: &ControlRequest) -> Option<String> {
     link.ctx.with_plugin(|p: &mut Plugin| p.stopped).unwrap_or(false).then(|| STOPPED.to_owned())
 }
 
-/// A request that changes nothing: a question, a picture of the window, or [`RESUME`].
+/// A request that changes nothing in the window: a question, a picture of it, or one about the agent itself such as
+/// [`RESUME`].
 fn reads(method: &str, params: &Value) -> bool {
-    method == RESUME
+    method.starts_with("agent.")
         || method.ends_with("inspect")
         || matches!(method, "engine.commands" | "ui.screenshot" | "ui.tree" | "ui.access")
         || (matches!(method, "engine.execute" | "command" | "command.run" | "tools.call") && command(method, params).is_none())
