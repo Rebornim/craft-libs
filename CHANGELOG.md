@@ -166,6 +166,12 @@ All crates share the workspace version. See [the versioning policy](docs/version
 - `TipExit` sets how tooltips leave. The default `Fade` keeps today's fade; `AtOnce`, which an app sets at its root,
   removes a tooltip in the pass that stops wanting it.
 
+### craft-ui-panels: one click closes a menu and picks a dialog's button
+
+- `Dialog::takes_press_under_menu(true)` (`Dismiss::press_under_menu` for any layer) lets the primary press that closes
+  a menu opened elsewhere also reach the dialog when it lands on it. Off by default: the press then only closes the
+  menu. A menu opened from inside the dialog still keeps its press.
+
 ### craft-ui-widgets
 
 - `Select::mixed_label` sets the word a select shows while its value is mixed; without it the select keeps the
