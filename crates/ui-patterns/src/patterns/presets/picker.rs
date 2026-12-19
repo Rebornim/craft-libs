@@ -565,7 +565,7 @@ impl<'a, K: Value + Eq + Hash + MemoProps + 'static> PresetPicker<'a, K> {
         debug_assert!(at.is_none() || opened.is_some(), "a picker placed at a point opens only through its `opened` binding");
         // The face is the picker's control: where a label's cell fills a select (an inspector's row, a form's under
         // `FormControls::Fill`), the picker and its face fill it as a select does; the `Stack` ends that fill.
-        let fills = crate::layout::cell_fills(ui, Role::COMBO_BOX) && face_sizing != Some(crate::contract::Sizing::Content);
+        let fills = (crate::layout::cell_fills(ui, Role::COMBO_BOX) && face_sizing != Some(crate::contract::Sizing::Content)) || face_sizing == Some(crate::contract::Sizing::FillWidth);
         let stack = if fills { Stack::new().fill_width() } else { Stack::new() };
         let shown = stack.show(ui, |ui, cx| {
             let mut session = cx.memory::<Session>().clone();

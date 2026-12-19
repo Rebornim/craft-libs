@@ -1342,13 +1342,13 @@ impl<P: Clone + Hash + Send + Sync + PartialEq + Debug + 'static> Container for 
             let pad = if self.host_body { Pad::None } else { Pad::Regular };
             if self.centered_title {
                 // The strip takes the group's whole width, also under the header's buttons
-                let top = ui.min_rect().bottom();
+                let top = ui.min_rect().bottom() - 10.0;
                 let room = Rect::from_min_max(Pos2::new(cx.rect.left(), top), Pos2::new(cx.rect.right(), ui.max_rect().bottom().max(top + 400.0)));
                 let mut child = ui.new_child(egui::UiBuilder::new().max_rect(room).layout(egui::Layout::top_down(egui::Align::Min)));
                 let clip = ui.clip_rect();
                 child.set_clip_rect(Rect::from_min_max(Pos2::new(cx.rect.left(), clip.top()), Pos2::new(cx.rect.right(), clip.bottom())));
                 let _ = Stack::new().fill_width().surface(SurfaceKind::Panel).pad(pad).show(&mut child, |ui, _| strip(ui, &mut *cx));
-                let bottom = child.min_rect().bottom();
+                let bottom = child.min_rect().bottom() - 8.0;
                 ui.set_min_height(bottom - ui.min_rect().top());
             } else {
                 let _ = Stack::new().fill_width().surface(SurfaceKind::Panel).pad(pad).show(ui, |ui, _| strip(ui, &mut *cx));
