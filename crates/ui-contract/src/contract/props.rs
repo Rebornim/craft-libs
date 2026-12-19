@@ -384,6 +384,11 @@ pub enum TooltipAt {
     Control,
     /// At the pointer.
     Pointer,
+    /// Above the control, its end edge on the control's: a control at the end of a panel, whose tooltip grows back over
+    /// the panel instead of past the window.
+    AboveEnd,
+    /// Before the control, on its line: the end of a heading, where a tooltip above or below would cover a row.
+    Before,
 }
 
 /// When a tooltip appears.
