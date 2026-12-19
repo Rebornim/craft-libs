@@ -229,7 +229,7 @@ fn an_italic_heading_reads_in_its_options_size_and_stands_apart_from_them() {
     fixture.key(Key::Tab, Modifiers::NONE);
     fixture.key(Key::ArrowDown, Modifiers::ALT);
     fixture.settle();
-    let text_left = |text: &str| {
+    let mut text_left = |text: &str| {
         let shapes = fixture.frame_shapes();
         let left = shapes.iter().find_map(|shape| match shape {
             egui::Shape::Text(run) if run.galley.text() == text => Some(run.pos.x),
