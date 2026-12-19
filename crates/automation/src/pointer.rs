@@ -608,12 +608,21 @@ fn command(method: &str, params: &Value) -> Option<(String, Value, usize)> {
         return None;
     }
     let id = ["command", "id", "name"].iter().find_map(|key| params.get(*key).and_then(Value::as_str))?;
-    let last = id.rsplit('.').next().unwrap_or(id).to_ascii_lowercase();
-    if ["inspect", "list", "get", "find", "describe", "info", "read", "query", "measure"].iter().any(|word| last.starts_with(word)) {
+    if reads(id) {
         return None;
     }
     let inner = params.get("params").or_else(|| params.get("arguments")).cloned().unwrap_or(Value::Null);
     Some((id.to_owned(), inner, 1))
+}
+
+/// Whether a command only reads: its last part is a reading word alone or one that starts a longer name
+/// (`find`, `getSize`), not a word that merely begins with one (`reading`, `information`)
+fn reads(id: &str) -> bool {
+    let last = id.rsplit('.').next().unwrap_or(id);
+    ["inspect", "list", "get", "find", "describe", "info", "read", "query", "measure"].iter().any(|word| {
+        last.get(..word.len()).is_some_and(|head| head.eq_ignore_ascii_case(word))
+            && last[word.len()..].chars().next().is_none_or(|next| !next.is_ascii_lowercase())
+    })
 }
 
 trait Parts {
@@ -1416,8 +1425,11 @@ impl Plugin {
         // What the window painted, before the pointer paints anything: a lit button's words
         let lighting = self.lit.is_some() || matches!(place, Some((Leg::Click(_), Place { button: Some(_), .. })));
         let painted = lighting.then(|| snapshot(ctx));
-        // A button it clicks lights up and stays lit a moment, its own label still readable on it
-        if let Some((Leg::Click(_), Place { button: Some(button), .. })) = place {
+        // A button it clicks lights up and stays lit a moment, its own label still readable on it; once the click closed
+        // its menu the pointer still stands there, but what shows there now is not lit
+        if let Some((Leg::Click(_), Place { button: Some(button), .. })) = place
+            && still_shown(&WindowHost::of(ctx), *button)
+        {
             self.lit = Some((*button, now + LIT));
         }
         if let Some((button, until)) = self.lit {
@@ -1913,7 +1925,17 @@ const DROP: &[(bool, &[(f32, f32)])] = &[(
 pub(crate) mod tests {
     use craft_ui::testing::trial;
 
-    use super::ascii;
+    use super::{ascii, reads};
+
+    #[trial]
+    fn only_a_reading_word_makes_a_command_a_read() {
+        for id in ["text.find", "shape.getBounds", "slides.list", "doc.inspect", "deck.readMeta"] {
+            assert!(reads(id), "{id} only reads");
+        }
+        for id in ["view.reading", "insert.information", "shape.fill", "slide.listen"] {
+            assert!(!reads(id), "{id} changes something");
+        }
+    }
 
     #[trial]
     fn captions_come_out_in_plain_ascii() {
