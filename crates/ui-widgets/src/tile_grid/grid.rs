@@ -13,7 +13,7 @@ use super::layout::{
     Around, ArrangeSpacing, GridLayout, HeaderScroll, Slot, TailRow, TileGroup, Tiling, arrange, aspects_of, columns_in, fit_candidates,
     normalize_columns, slot_at,
 };
-use super::tile::{AroundPicture, PictureLook};
+use super::tile::{AroundPicture, PictureLook, TilePick};
 use super::{CaptionPlace, CaptionType, CardMark, CardText, PictureEdge, Tile, TileActionPlace, TilePartEvent, TileZoom, ZoomStep};
 use crate::contract::{
     Access, Bind, BindMut, Collection, CollectionEvent, CollectionProps, CollectionResponse, ColumnKind, ColumnSpec, Common, Component,
@@ -27,7 +27,7 @@ use crate::primitives::{IconSpec, PaintShape, RectSide, StrokeWidth};
 use crate::runtime::access::Name;
 use crate::runtime::commands::FireSource;
 use crate::runtime::env::Label;
-use crate::style::{ComponentStyle, Flags, FocusLook, RuleKind, StyleColor, StyleCx};
+use crate::style::{ComponentStyle, Flags, FocusLook, RuleKind, StyleColor, StyleCx, TypeRole};
 use craft_behavior::{
     ColumnKey, ColumnWidth, DisplayOrder as _, DropOperation, EditEvent, HitLevel, HitPriority, Intent, ItemLayout as _, ItemSource, Metrics, Mixed,
     NavShape, PartKey, PointerButton, PressPhase, Roving, Selection, Sense,
@@ -239,6 +239,9 @@ struct GridSizes {
     bare_spacing: ArrangeSpacing,
 }
 
+/// Around the tiles of a grid that picks them as a whole, in points: the popup's padding keeps them off its edge.
+const WHOLE_INSET: f32 = 1.0;
+
 impl GridSizes {
     fn of<K: Clone + Eq + Hash + Send + Sync + 'static>(cx: &StyleCx<'_>, grid: &TileGrid<'_, K>) -> GridSizes {
         let card = grid.card;
@@ -247,6 +250,19 @@ impl GridSizes {
             cx.tokens.space.gap.inline,
             grid.items.row_height.of(cx),
         );
+        // Tiles picked as a whole stand closer, the titles over them set by their own lines.
+        let spacing = if !card && cx.env::<TilePick>() == TilePick::Tile {
+            let (gap, typography) = (&cx.tokens.space.gap, &cx.tokens.typography);
+            let mut close = ArrangeSpacing::new(gap.tight, WHOLE_INSET, grid.items.row_height.of(cx));
+            close.row_gap = gap.inline;
+            if grid.group_heads == GroupHeads::Plain {
+                close.group_header = typography.get(TypeRole::BodyStrong).line_height + gap.item;
+                close.nested_header = Some(typography.get(TypeRole::Caption).line_height + gap.inline);
+            }
+            close
+        } else {
+            spacing
+        };
         GridSizes {
             card: Self::card_side(cx),
             thumbs: [cx.tokens.size.thumb.sm, cx.tokens.size.thumb.md, cx.tokens.size.thumb.lg],

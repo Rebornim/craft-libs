@@ -58,7 +58,7 @@ pub fn pad_of(tokens: &UiTokens, pad: Pad) -> f32 {
         Pad::Tight => tokens.tokens().space.gap.tight,
         Pad::Chip => pads.chip,
         Pad::Card => pads.control + CARD_EDGE,
-        Pad::Control => pads.control,
+        Pad::Control | Pad::Picker => pads.control,
         Pad::Regular => pads.regular,
         Pad::Dialog => pads.dialog,
         Pad::Roomy => pads.roomy,
@@ -75,6 +75,7 @@ pub(super) fn pad_vec(tokens: &UiTokens, pad: Pad, edges: PadEdges) -> Vec2 {
     let (x, y) = match pad {
         Pad::Message => (tokens.tokens().space.pad.message_x, tokens.tokens().space.pad.message_y),
         Pad::Card => (pad_of(tokens, pad), pad_of(tokens, Pad::Control) - CARD_EDGE),
+        Pad::Picker => (pad_of(tokens, pad), pad_of(tokens, pad) + CARD_EDGE),
         _ => (pad_of(tokens, pad), pad_of(tokens, pad)),
     };
     match edges {

@@ -95,6 +95,11 @@ impl Component for ListRow<'_> {
             let edge = Stateful::new(c(clear)).when(Flags::SELECTED, c(chosen)).when(Flags::LEAD, c(colors.line.control_edge));
             let gap = if key.rows == RowHeight::Menu { tokens.space.gap.tight } else { 0.0 };
             surface = surface.border(edge, tokens.stroke.thin).inset_y(gap);
+            if cx.env::<ChosenOption>() == ChosenOption::Tint && cx.contrast() != Contrast::High {
+                // The tint stands in a quiet hairline, with the corner of the menus' plates.
+                let edge = Stateful::new(c(clear)).when(Flags::SELECTED, c(colors.line.control_edge)).when(Flags::LEAD, c(colors.line.control_edge));
+                surface = surface.border(edge, tokens.stroke.thin).radius(UiTokens::corner((tokens.shape.radius.window - 1.0).max(0.0)));
+            }
         }
         let ink = |base: Rgba| row_ink_of(cx, c(base), form);
         // The label and text cells of a toned row take its tone's ink; a `Neutral` tone reads `text.normal` below.
@@ -113,6 +118,10 @@ impl Component for ListRow<'_> {
         if key.caption_head && role != TypeRole::Caption {
             sizes.pad = 0.0;
             sizes.row = sizes.label_line + tokens.space.gap.tight;
+        }
+        // A plain title stands just inside the tiles it heads.
+        if key.still {
+            sizes.pad = tokens.space.gap.inline - tokens.stroke.thin;
         }
         let muted = match key.ink {
             RowInk::Dimmed => text.faint,

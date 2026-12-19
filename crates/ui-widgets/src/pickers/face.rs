@@ -58,7 +58,7 @@ pub enum FaceKind {
 }
 
 /// How far the arrow a look sets in place of the scope's reaches past its place on each side, in points.
-const BUTTON_ARROW_BLEED: f32 = 2.0;
+const BUTTON_ARROW_BLEED: f32 = 2.5;
 
 /// The closed box of a picker: `text` elided to the room left of a trailing chevron. The box is as wide as the text
 /// and the chevron need, at least a field wide; a [fitted](SelectFace::fit) box is at most a field wide and has no
@@ -116,6 +116,9 @@ pub struct SelectFace<'a> {
     #[style_key]
     #[prop]
     quiet_ink: bool,
+    /// The arrow reads in the strong ink: the triangle of a filled button.
+    #[style_key]
+    strong_arrow: bool,
     /// The arrow in place of the scope's.
     arrow: Option<DropdownArrow>,
 }
@@ -137,6 +140,7 @@ impl<'a> SelectFace<'a> {
             thumb_size: None,
             role: TypeRole::Body,
             quiet_ink: false,
+            strong_arrow: false,
             arrow: None,
         }
         .label(text)
@@ -154,6 +158,7 @@ impl<'a> SelectFace<'a> {
     #[must_use]
     pub(crate) fn arrow(mut self, arrow: Option<DropdownArrow>) -> Self {
         self.arrow = arrow;
+        self.strong_arrow = arrow.is_some();
         self
     }
 
@@ -244,12 +249,16 @@ impl Component for SelectFace<'_> {
         let (ink, muted) = (cx.ink(Ink::OnPanel), cx.color(cx.tokens.color.text.faint));
         let caption = cx.color(cx.tokens.color.text.muted);
         let ink = if key.quiet_ink { muted } else { ink };
+        let strong = cx.color(cx.tokens.color.text.strong);
         let ink = Stateful::new(ink).off(States::new(ink, ink, ink, off));
         SelectFaceStyle {
             metrics,
             text: TextLook::new(key.role, cx.host_ink(ink.clone())),
             placeholder: TextLook::new(key.role, cx.host_muted_ink(Stateful::new(muted).off(States::new(muted, muted, muted, off)))),
-            chevron: IconLook::new(field.glyph().side, cx.host_ink(ink)),
+            chevron: IconLook::new(
+                field.glyph().side,
+                if key.strong_arrow { Stateful::new(strong).off(States::new(strong, strong, strong, off)) } else { cx.host_ink(ink) },
+            ),
             thumb: match key.thumb_size.filter(|size| *size != ThumbSize::None) {
                 Some(size) => size.pick([cx.tokens.size.thumb.sm, cx.tokens.size.thumb.md, cx.tokens.size.thumb.lg]),
                 None if chip => cx.tokens.size.icon.sm,

@@ -23,7 +23,8 @@ use crate::contract::label::{self, LabelIn};
 use crate::contract::overlay::{Anchor, Place};
 use crate::contract::run::{Measuring, ShapeHooks, ShowAt};
 use crate::contract::{
-    Container, ContainerProps, Cx, DragBand, Gap, Internal, Mount, POPUP_PAD, PartsCx, Resolved, Scroll, SetPosition, Sizing, ValueOf,
+    Container, ContainerProps, Cx, DragBand, Gap, Internal, Mount, POPOVER_PAD, POPUP_PAD, Pad, PartsCx, Resolved, Scroll, SetPosition, Sizing,
+    ValueOf,
 };
 use crate::layout::{self};
 use crate::primitives::SurfaceSlot;
@@ -362,7 +363,7 @@ impl BodyHooks<'_> {
     }
 
     fn extent_in(&mut self, props: &ContainerProps, ui: &Ui, env: &Env, at: ShowAt, id: Id, scx: &StyleCx<'_>) -> Vec2 {
-        self.card = is_card(props, env);
+        self.look_pad = look_pad(props, env);
         self.room = self.mount_room(props, (ui, env), id, at, scx.tokens);
         self.given = self.given_axes(props, env, at, None);
         self.fixed_height = self.fixed_height(props, at);
@@ -1023,10 +1024,17 @@ fn first_line_found(ctx: &Context, (header, body): (Id, Id), top: f32, moved: f3
     }
 }
 
-/// Whether a container with `props` is a popup of rows drawn as a card ([`PopupLook::Card`]), whose padding is
-/// [`Pad::Card`].
-fn is_card(props: &ContainerProps, env: &Env) -> bool {
-    props.surface == Some(SurfaceKind::Popup) && props.pad == POPUP_PAD && env.get::<PopupLook>() == PopupLook::Card
+/// The padding the app's popup look gives a popup with `props` in place of its own: a card's round its rows
+/// ([`Pad::Card`]), a resource picker's round its browser ([`Pad::Picker`]).
+fn look_pad(props: &ContainerProps, env: &Env) -> Option<Pad> {
+    if props.surface != Some(SurfaceKind::Popup) {
+        return None;
+    }
+    match env.get::<PopupLook>() {
+        PopupLook::Card if props.pad == POPUP_PAD => Some(Pad::Card),
+        PopupLook::Picker if props.pad == POPOVER_PAD => Some(Pad::Picker),
+        _ => None,
+    }
 }
 
 impl BodyHooks<'_> {
@@ -1044,7 +1052,7 @@ impl BodyHooks<'_> {
         }
         let props = Arc::clone(&self.props);
         let props = &*props;
-        self.card = is_card(props, env);
+        self.look_pad = look_pad(props, env);
         self.save = props.save.clone();
         // The overlay host decides a layer's Escape; so does a full-window mount's.
         self.layer = matches!(props.mount, Mount::Layer(_) | Mount::Viewport { .. } | Mount::FullWindow);
@@ -2646,7 +2654,7 @@ impl BodyHooks<'_> {
     /// `measure_room` once the body knows whether it is open; `weight` is the body's fill weight (`weight_of`).
     fn measure_open_room(&mut self, at: &Measuring<'_, '_>, id: Id, open: bool, flows: bool, weight: f32) -> Result<bool, Vec2> {
         let props = Arc::clone(&self.props);
-        self.card = is_card(&props, at.env);
+        self.look_pad = look_pad(&props, at.env);
         self.open = open || self.shown_closed;
         self.open_at_read = self.open;
         // An animated collapse shows a share of the full body height, so the body is measured while any of it shows.
