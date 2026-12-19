@@ -34,8 +34,6 @@ use std::sync::{Arc, Mutex, PoisonError};
 
 use craft_ui::runtime::access::Role;
 use craft_ui::runtime::windows::WindowHost;
-use egui::emath::TSTransform;
-use egui::epaint::ClippedShape;
 use egui::{Align2, Color32, Context, FontId, Id, LayerId, Order, Pos2, Rect, Shape, Stroke, Vec2, ViewportId, pos2, vec2};
 use serde_json::Value;
 
@@ -376,6 +374,8 @@ struct Plugin {
     failed: Option<(String, f64)>,
     /// A click's ripple: where, when and how big.
     ripples: Vec<(Pos2, f64, f32)>,
+    /// Where and when the app last clicked for the pointer ([`clicked`])
+    clicked: Option<(Pos2, f64)>,
     /// The keys shown beside the pointer, until when.
     keys: Option<(String, f64)>,
     accent: Option<Color32>,
@@ -548,6 +548,16 @@ pub fn acting(ctx: &Context) -> Option<(usize, String, Value)> {
 /// it while it still works a step the pointer stands on, such as typing into a field the pointer clicked.
 pub fn pause(ctx: &Context) {
     ctx.with_plugin(|p: &mut Plugin| p.paused = true);
+}
+
+/// The app clicked at `at` for the pointer, which stands there: its ring shows now, with the click, not when the
+/// pointer's own press comes (once a menu it closed is gone).
+pub fn clicked(ctx: &Context, at: Pos2) {
+    let now = ctx.input(|i| i.time);
+    ctx.with_plugin(|p: &mut Plugin| {
+        p.ripples.push((at, now, 1.0));
+        p.clicked = Some((at, now));
+    });
 }
 
 /// Says where the command being acted out, or the one that ran last, works on screen: `work` gets its id, its
@@ -1206,8 +1216,11 @@ impl Plugin {
             act.leg += 1;
             act.from = self.pos.unwrap_or(act.from);
             // Only a press on something ripples: a button never found is not pressed
+            // A click the app already gave there rang with it
+            let rung = self.clicked.is_some_and(|(at, when)| at.distance(act.from) < 12.0 && now - when < RIPPLE);
             if let Some((Leg::Click(i) | Leg::Trace(i), _)) = act.legs.get(act.leg)
                 && act.places.get(*i).is_some_and(|place| !place.path.is_empty())
+                && !rung
             {
                 self.ripples.push((act.from, act.leg_began, ripple));
             }
@@ -1365,7 +1378,13 @@ impl Plugin {
             }
         }
         // A run's ring fills a slot as each of it lands, and closes when the run ends
-        let run_alpha = self.run.as_mut().and_then(|run| paint_run(run, &painter, pos, now, dt, accent, alpha));
+        // It is drawn only off the controls: on one, its ring and tick would read as the control's own (a ticked box)
+        let on_control = match (place, act) {
+            (Some((_, place)), _) => place.button.is_some() || place.how == How::Hop,
+            (None, None) => self.ran.as_ref().is_some_and(|(ran, _)| ran.places.last().is_some_and(|place| place.button.is_some() || place.how == How::Hop)),
+            (None, Some(_)) => false,
+        };
+        let run_alpha = self.run.as_mut().and_then(|run| paint_run(run, &painter, pos, now, dt, accent, if on_control { 0.0 } else { alpha }));
 
         let shake = self.failed.as_ref().map_or(0.0, |(_, at)| {
             let t = (now - at) as f32;
@@ -1433,11 +1452,8 @@ impl Plugin {
                 (self.landed, self.landed_on) = (None, None);
             }
         }
-        // What the window painted, before the pointer paints anything: a lit button's words
-        let lighting = self.lit.is_some() || matches!(place, Some((Leg::Click(_), Place { button: Some(_), .. })));
-        let painted = lighting.then(|| snapshot(ctx));
-        // A button it clicks lights up and stays lit a moment, its own label still readable on it; once the click closed
-        // its menu the pointer still stands there, but what shows there now is not lit
+        // A button it clicks lights up and stays lit a moment; once the click closed its menu the pointer still stands
+        // there, but what shows there now is not lit
         if let Some((Leg::Click(_), Place { button: Some(button), .. })) = place
             && still_shown(&WindowHost::of(ctx), *button)
         {
@@ -1446,17 +1462,11 @@ impl Plugin {
         if let Some((button, until)) = self.lit {
             let left = ((until - now) / LIT_OUT).clamp(0.0, 1.0) as f32;
             if left > 0.0 {
-                painter.rect_filled(button, 5.0, accent.gamma_multiply(0.55 * left));
-                // Its words and icons, drawn again over the light
-                let marks = |shape: &Shape| match shape {
-                    Shape::Text(_) => true,
-                    Shape::Mesh(mesh) => mesh.texture_id != egui::TextureId::default(),
-                    _ => false,
-                };
-                let words = copies(painted.as_deref().unwrap_or_default(), button, marks);
-                for copy in words {
-                    painter.with_clip_rect(copy.clip_rect.intersect(button)).add(copy.shape);
-                }
+                // The light goes over the control, which still shows through it: a field keeps its value readable, and
+                // nothing behind a dialog comes through
+                painter.rect_filled(button, 5.0, accent.gamma_multiply(0.22 * left));
+                painter.rect_stroke(button.expand(1.0), 5.0, Stroke::new(3.0, accent.gamma_multiply(left)), egui::StrokeKind::Outside);
+                painter.rect_stroke(button.expand(1.0), 5.0, Stroke::new(1.0, Color32::WHITE.gamma_multiply(0.9 * left)), egui::StrokeKind::Inside);
             } else {
                 self.lit = None;
             }
@@ -1600,55 +1610,6 @@ fn paint_run(run: &mut Run, painter: &egui::Painter, pos: Pos2, now: f64, dt: f3
 /// Where the pointer goes to show what a command changed: the middle of the first changed thing that is on screen
 fn changed_place(changed: &[Rect], screen: &Rect) -> Option<Pos2> {
     changed.iter().find(|rect| rect.is_finite() && rect.is_positive() && screen.contains(rect.center())).map(Rect::center)
-}
-
-/// The shapes of `painted` that reach into `within`, each with its clip: the app's own pixels there, to draw again.
-fn copies(painted: &[ClippedShape], within: Rect, keep: impl Fn(&Shape) -> bool) -> Vec<ClippedShape> {
-    let mut out = Vec::new();
-    for entry in painted {
-        flatten(entry.clip_rect, &entry.shape, entry.transform_after_tessellation, within, &keep, &mut out);
-    }
-    out
-}
-
-/// Everything the window painted this pass, in the order it is drawn and where it shows on screen (a zoomed canvas's
-/// layer moved by its transform): the app's own pixels, to draw again.
-fn snapshot(ctx: &Context) -> Vec<ClippedShape> {
-    // Every layer's transform, a canvas's sublayer included: a sublayer is not in the area order, so it cannot be
-    // asked for one by one
-    let (order, to_global) = ctx.memory(|memory| (memory.layer_ids().collect::<Vec<LayerId>>(), memory.to_global.clone()));
-    let mut layers = ctx.graphics(Clone::clone);
-    layers.drain(&order, &to_global)
-}
-
-/// Each shape in `shape` on its own, moved by the transform egui paints it with and clipped as it shows: a paint
-/// chunk's member moves by its own transform after the chunk's and shows only inside its own clip within the chunk's.
-fn flatten(clip: Rect, shape: &Shape, transform: TSTransform, within: Rect, keep: &impl Fn(&Shape) -> bool, out: &mut Vec<ClippedShape>) {
-    if !clip.intersects(within) {
-        return;
-    }
-    match shape {
-        Shape::PaintChunk(inner) => {
-            for entry in inner.iter() {
-                flatten(clip.intersect(transform * entry.clip_rect), &entry.shape, transform * entry.transform_after_tessellation, within, keep, out);
-            }
-        }
-        Shape::Vec(shapes) => {
-            for shape in shapes {
-                flatten(clip, shape, transform, within, keep, out);
-            }
-        }
-        Shape::Noop | Shape::Callback(_) => {}
-        shape => {
-            if (transform * shape.visual_bounding_rect()).intersects(within) && keep(shape) {
-                let mut shape = shape.clone();
-                if transform != TSTransform::IDENTITY {
-                    shape.transform(transform);
-                }
-                out.push(ClippedShape::new(clip, shape));
-            }
-        }
-    }
 }
 
 /// A ring's soft rim: clear inside, `colour` towards its edge at `r`.
