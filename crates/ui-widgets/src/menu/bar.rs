@@ -78,7 +78,8 @@ pub enum MenuTitleLook {
     #[default]
     Row,
     /// A bare push button's, as egui's menu bar draws its titles: a push button high with corners a step
-    /// under a window's (`radius.window`) and `space.gap.tight` beside the text, the titles `space.pad.control` apart.
+    /// under a window's (`radius.window`) and `space.gap.tight` beside the text, the titles `space.pad.control` apart. It
+    /// lights under the pointer and for the keyboard, not for its open menu.
     Button,
 }
 
@@ -855,6 +856,8 @@ impl Component for MenuBar<'_> {
             };
             let open = cx.core.toggles.iter().any(|toggle| toggle.part == part && toggle.open);
             // Under the pointer a title is the active row, as it is while its menu is open or the keyboard is on it.
+            // A button title leaves the open state to the menu under it.
+            let open = open && cx.env.get::<MenuTitleLook>() == MenuTitleLook::Row;
             let lit =
                 open || cx.part_if_declared(part).is_some_and(|result| result.hovered) || cx.part_state(part).flags.contains(Flags::FOCUS_VISIBLE);
             let mnemonic = match slot {
