@@ -515,6 +515,25 @@ fn menu_at(ctx: &egui::Context, at: egui::Pos2) -> Option<Rect> {
     crate::runtime::overlay::class_rect_at(ctx, OwnerClass::Menu, at)
 }
 
+/// How roomy an app's tooltip cards are. An app sets it once at its root (`RootEnv::values`).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, crate::runtime::env::EnvValue, crate::contract::MemoProps)]
+#[env(style)]
+#[non_exhaustive]
+pub enum TipLook {
+    /// A control's padding, corners and text size.
+    #[default]
+    Control,
+    /// A small card: larger text, more air and rounder corners.
+    Card,
+}
+
+/// Padding beside and above the text of a [`TipLook::Card`], its corners, and its text's size in points.
+const CARD_PAD: Vec2 = Vec2::new(7.0, 6.0);
+const CARD_RADIUS: u8 = 8;
+const CARD_TEXT: f32 = 13.0;
+/// The least height of a [`TipLook::Card`]: one line of its text and the air above and below.
+const CARD_HEIGHT: f32 = 28.0;
+
 /// The look of a tooltip card.
 ///
 /// The card's surface and metrics are its own, not the framework's `#[style(..)]` parts: [`TipStyle::paint`] and
@@ -532,6 +551,8 @@ pub struct TipStyle {
     metrics: Metrics,
     /// How far below the pointer a card drawn at the pointer stands, clear of the cursor.
     below: f32,
+    /// The text's size against a label's.
+    text_scale: f32,
 }
 
 impl TipStyle {
@@ -552,7 +573,7 @@ impl TipStyle {
             return;
         }
         let clip = ui.ui.clip_rect();
-        let run = TextRun::new(text).wrap(Wrap::Wrap);
+        let run = TextRun::new(text).wrap(Wrap::Wrap).size_scale(self.text_scale);
         let draw = ui.draw();
         let size = self.card_size(clip.width(), |width| draw.layout(&run, width).size());
         let mut top = at.y + self.below;
@@ -626,16 +647,21 @@ impl Component for TipText<'_> {
 
     fn style(cx: &StyleCx<'_>, _: TipTextStyleKey) -> TipStyle {
         let fill = StyleColor(cx.surface(SurfaceKind::Popup).fill);
-        TipStyle {
-            surface: SurfaceLook::new(Stateful::new(fill)).kind(SurfaceKind::Popup),
-            card: cx.control().metrics(),
-            metrics: Metrics::new(),
-            below: cx.tokens.size.hit.target,
-        }
+        let surface = SurfaceLook::new(Stateful::new(fill)).kind(SurfaceKind::Popup);
+        let control = cx.control().metrics();
+        let (surface, card, text_scale) = match cx.env::<TipLook>() {
+            TipLook::Control => (surface, control, 1.0),
+            TipLook::Card => {
+                let mut card = control.padding(craft_behavior::Insets::new(CARD_PAD.x, CARD_PAD.x, CARD_PAD.y, CARD_PAD.y));
+                card.min_size.y = CARD_HEIGHT;
+                (surface.radius(egui::CornerRadius::same(CARD_RADIUS)), card, CARD_TEXT / cx.tokens.typography.label.size)
+            }
+        };
+        TipStyle { surface, card, metrics: Metrics::new(), below: cx.tokens.size.hit.target, text_scale }
     }
 
     fn measure(&mut self, cx: &super::MeasureCx<'_, Self>) -> Vec2 {
-        let run = TextRun::new(self.text).wrap(Wrap::Wrap);
+        let run = TextRun::new(self.text).wrap(Wrap::Wrap).size_scale(cx.style.text_scale);
         cx.style.card_size(cx.room.unwrap_or(f32::INFINITY), |width| cx.layout_at(&run, width).size())
     }
 
@@ -649,7 +675,7 @@ impl Component for TipText<'_> {
 
     /// The card at the place the overlay gave the tip.
     fn paint(&mut self, ui: &mut super::PaintUi<'_>, cx: &Cx<'_, Self>) {
-        cx.style.paint_card(ui, cx.rect, &TextRun::new(self.text).wrap(Wrap::Wrap));
+        cx.style.paint_card(ui, cx.rect, &TextRun::new(self.text).wrap(Wrap::Wrap).size_scale(cx.style.text_scale));
     }
 
     fn finish(self, cx: Cx<'_, Self>) -> egui::Response {
