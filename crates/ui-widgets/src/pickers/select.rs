@@ -91,6 +91,11 @@ pub enum SelectLook {
     /// focus shows the one focus ring. An app header's workspace switcher that reads as the workspace's name. Without a
     /// mark the chevron follows the text: a row's choice read as its short value (an effect row's blend mode).
     Mark,
+    /// The muted body text and the arrow on no box, as wide as the entry it shows, never cut: a value set in a list row.
+    PlainText,
+    /// A button's face filled with `surface.control`, as wide as the entry it shows and at least a short length and a
+    /// button: a view's own pickers over its picture.
+    Button,
 }
 
 impl SelectLook {
@@ -98,14 +103,14 @@ impl SelectLook {
     fn fits_pick(self) -> bool {
         match self {
             SelectLook::Field | SelectLook::Filled => false,
-            SelectLook::Quiet | SelectLook::Caption | SelectLook::Fitted | SelectLook::Mark => true,
+            SelectLook::Quiet | SelectLook::Caption | SelectLook::Fitted | SelectLook::Mark | SelectLook::PlainText | SelectLook::Button => true,
         }
     }
 
     /// The type role of the face's text.
     fn role(self) -> TypeRole {
         match self {
-            SelectLook::Field | SelectLook::Quiet | SelectLook::Filled | SelectLook::Fitted => TypeRole::Body,
+            SelectLook::Field | SelectLook::Quiet | SelectLook::Filled | SelectLook::Fitted | SelectLook::PlainText | SelectLook::Button => TypeRole::Body,
             SelectLook::Caption | SelectLook::Mark => TypeRole::Caption,
         }
     }
@@ -507,13 +512,15 @@ impl<T: Value + 'static> Component for Select<'_, T> {
         let surface = match key.look {
             SelectLook::Field | SelectLook::Fitted => cx.dropdown(),
             SelectLook::Quiet | SelectLook::Caption => borderless(cx, cx.tokens.color.surface.panel),
-            SelectLook::Filled => borderless(cx, cx.tokens.color.surface.control),
-            SelectLook::Mark => label_box(cx),
+            SelectLook::Filled | SelectLook::Button => borderless(cx, cx.tokens.color.surface.control),
+            SelectLook::Mark | SelectLook::PlainText => label_box(cx),
         };
         // A number cell's width takes the place of the quiet box's least width.
         let quiet_box = matches!(key.look, SelectLook::Quiet | SelectLook::Caption);
         let metrics = if quiet_box && !key.number_cell {
             Metrics::new().min_size(Vec2::new(cx.tokens.size.length.short, 0.0)).least_width(0.0)
+        } else if key.look == SelectLook::Button {
+            Metrics::new().min_size(Vec2::new(cx.tokens.size.length.short + cx.tokens.size.button + cx.tokens.space.pad.regular, 0.0))
         } else {
             Metrics::new()
         };

@@ -82,7 +82,11 @@ pub(super) fn row_metrics(cx: &StyleCx<'_>, compact: bool) -> Metrics {
     let pad = if cx.env::<MenuGutters>() == MenuGutters::Both { 0.0 } else { cx.tokens.space.pad.regular };
     let mut metrics = cx.control().metrics();
     metrics.padding = Insets::new(pad, pad, metrics.padding.top, metrics.padding.bottom);
-    metrics.min_size.y = if compact { 0.0 } else { cx.menu_row_height() };
+    metrics.min_size.y = match cx.env::<crate::list::PopupRows>() {
+        _ if compact => 0.0,
+        crate::list::PopupRows::Large => cx.menu_row_height(),
+        crate::list::PopupRows::Regular => cx.item_row_height(),
+    };
     metrics
 }
 
