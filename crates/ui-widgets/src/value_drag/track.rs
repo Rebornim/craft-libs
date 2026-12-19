@@ -69,6 +69,20 @@ pub(crate) fn knob(cx: &StyleCx<'_>, shape: KnobShape) -> Stateful<SurfaceStyle>
     Stateful::new(knob).off(States::new(knob, knob, knob, disabled))
 }
 
+/// A hollow slider knob ([`KnobLook::Ring`](super::KnobLook)): the panel's fill in an outline of the normal ink, the accent
+/// under the pointer and the disabled ink while disabled.
+pub(crate) fn ring(cx: &StyleCx<'_>) -> Stateful<SurfaceStyle> {
+    let colors = &cx.tokens.color;
+    let face = |edge: Rgba| SurfaceStyle {
+        fill: cx.color(colors.surface.panel).egui(),
+        radius: UiTokens::corner(cx.tokens.shape.radius.pill),
+        edge: SurfaceEdge::Border(Stroke::new(cx.tokens.stroke.medium, cx.color(edge).egui())),
+        shadow: None,
+    };
+    let (rest, lit, disabled) = (face(colors.text.normal), face(colors.accent.indicator), face(colors.text.disabled));
+    Stateful::new(rest).off(States::new(rest, lit, lit, disabled))
+}
+
 /// A slider's thumb over a picture: a round dot in the picture's ink (`text.on_picture`) with no edge or shadow. Disabled
 /// it takes the disabled text colour.
 pub(crate) fn dot(cx: &StyleCx<'_>) -> Stateful<SurfaceStyle> {

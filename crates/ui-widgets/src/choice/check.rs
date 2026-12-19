@@ -72,7 +72,7 @@ impl Component for Checkbox<'_> {
             focus: cx.focus_look(),
             well: super::indicator(cx, cx.surface(SurfaceKind::Well).radius),
             mark: super::mark(cx),
-            side: control.icon,
+            side: cx.env::<super::ChoiceLook>().side(control.icon, control.icon - 2.0),
         }
     }
 

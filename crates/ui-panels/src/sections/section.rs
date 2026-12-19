@@ -5,6 +5,7 @@ use super::group_box::SECTION_LEVEL;
 use super::stack::StackSlot;
 use super::title_row::{GateLook, HeaderAction, HeaderStrength, MenuRows, TitleRow};
 use super::words::SectionWords;
+use crate::buttons::IconButton;
 use crate::contract::overlay::Popup;
 use crate::contract::{
     Access, Bind, BindMut, BodyCx, Collapse, Common, Component, Container, ContainerProps, Cx, DragBand, Edit as _, Gap, HeaderRegion, Outcome, Pad,
@@ -12,7 +13,7 @@ use crate::contract::{
 };
 use crate::runtime::env::Label;
 use crate::style::{BandFill, ComponentStyle, StyleCx, SurfaceKind};
-use craft_behavior::{EditEvents, Insets, Metrics, PointerButton, PressPhase, Sense};
+use craft_behavior::{EditEvents, IconId, Insets, Metrics, PointerButton, PressPhase, Sense};
 use egui::{Id, Response, Ui};
 
 #[cfg(feature = "suite")]
@@ -214,9 +215,12 @@ impl<'a> Section<'a> {
     #[must_use]
     pub fn strength(mut self, strength: HeaderStrength) -> Self {
         self.strength = strength;
-        let band = strength == HeaderStrength::Band;
+        let band = matches!(strength, HeaderStrength::Band | HeaderStrength::Sheet);
+        let fill = if strength == HeaderStrength::Sheet { BandFill::Deep } else { BandFill::Surface(SurfaceKind::Canvas) };
         self.update_header(|mut header| {
-            header.fill = band.then_some(BandFill::Surface(SurfaceKind::Canvas));
+            header.fill = band.then_some(fill);
+            // A sheet's chevron stands in the trailing region
+            header = if strength == HeaderStrength::Sheet { header.trailing(true) } else { header };
             header.inset = if band { Pad::Control } else { Pad::None };
             header.rule_above(strength.ruled())
         });
@@ -297,6 +301,15 @@ impl Container for Section<'_> {
     fn controls(&mut self, ui: &mut Ui, cx: &mut BodyCx<'_>) {
         if let Some(controls) = self.controls.as_mut() {
             controls(ui, cx);
+        }
+        // A sheet's disclosure stands at the end edge, after the controls: a chevron, down while open
+        if self.strength == HeaderStrength::Sheet && self.collapsible {
+            let now = *cx.open_and_gate().0;
+            let icon = IconId::new(if now { "chevron_down" } else { "chevron_right" });
+            let title = cx.env.resolve(&cx.label()).as_str().to_owned();
+            if IconButton::new(icon).label(title).show(ui).clicked() {
+                *cx.open_and_gate().0 = !now;
+            }
         }
     }
 

@@ -137,6 +137,15 @@ pub enum NumberLook {
     /// The run of [`Inline`](NumberLook::Inline) at the field's end with no box at rest: the frame and fill show only
     /// while the field has focus, as a value read beside a slider.
     Plain,
+    /// [`Plain`](NumberLook::Plain) in the emphasised body text: a property sheet's values.
+    PlainStrong,
+}
+
+impl NumberLook {
+    /// Whether the value reads as text at the field's end, with no box at rest.
+    pub(crate) const fn plain(self) -> bool {
+        matches!(self, NumberLook::Plain | NumberLook::PlainStrong)
+    }
 }
 
 /// What a number field's width holds.
@@ -884,7 +893,7 @@ impl<'a, V: NumberValue + 'static> NumberField<'a, V> {
         // run starts at the field's start, the plain run ends at its end.
         let centred = self.look == NumberLook::Centred;
         self.options.centred = centred && !self.is_percent();
-        self.options.end_aligned = (centred && self.is_percent()) || self.look == NumberLook::Plain;
+        self.options.end_aligned = (centred && self.is_percent()) || self.look.plain();
         self.options.mono = centred;
         if !centred {
             self.options.role = self.value_role();
@@ -1002,6 +1011,7 @@ impl<'a, V: NumberValue + 'static> NumberField<'a, V> {
         match self.look {
             NumberLook::Centred => TypeRole::Mono,
             NumberLook::Inline | NumberLook::Plain => TypeRole::Label,
+            NumberLook::PlainStrong => TypeRole::BodyStrong,
         }
     }
 
@@ -1621,7 +1631,7 @@ impl<V: NumberValue + 'static> Component for NumberField<'_, V> {
             if let Some(border) = &mut surface.border {
                 border.off = States::new(clear, clear, clear, clear);
             }
-        } else if cx.env::<NumberLook>() == NumberLook::Plain {
+        } else if cx.env::<NumberLook>().plain() {
             // The box shows while the field has focus, in an edit; at rest the value is text on the panel.
             let clear = cx.color(Rgba::TRANSPARENT);
             surface.kind = None;
