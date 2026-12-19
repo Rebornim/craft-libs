@@ -1138,9 +1138,10 @@ impl<P: Clone + Hash + Send + Sync + PartialEq + Debug + 'static> Container for 
         let document = shown.and_then(|panel| panel.documents.iter().find(|document| document.shown));
         let count = shown.and_then(|panel| panel.count).map(|count| env.format().integer(u64::try_from(count).unwrap_or(u64::MAX)));
         let elide = if self.centered_title { Elide::End } else { Elide::Off };
+        let caps = self.centered_title && env.get::<crate::buttons::ActiveLook>() == crate::buttons::ActiveLook::Tint;
         let heading_labels = |panel: &PanelTitle| {
             [
-                Some(Text::new(panel.title.clone()).role(TypeRole::Title).elide(elide)),
+                Some(if caps { Text::new(craft_i18n::to_display_upper(panel.title.as_str())).role(TypeRole::Body).elide(elide) } else { Text::new(panel.title.clone()).role(TypeRole::Title).elide(elide) }),
                 document.map(|document| Text::new(document.label.clone()).role(TypeRole::Title).shade(Shade::Faint).elide(elide)),
             ]
         };
@@ -1226,11 +1227,11 @@ impl<P: Clone + Hash + Send + Sync + PartialEq + Debug + 'static> Container for 
                         let center = cx.rect.center().x;
                         let half = (center - room.left()).min(room.right() - center);
                         // On a narrow panel, keep the full row for the title, document and count before eliding.
-                        if half > 0.0 && half * 2.0 >= heading_width(Proposal::Ideal) {
+                        if !caps && half > 0.0 && half * 2.0 >= heading_width(Proposal::Ideal) {
                             room.min.x = center - half;
                             room.max.x = center + half;
                         }
-                        Row::new().gap(Gap::Item).fill_width().align(RowAlign::Center).show_at(ui, room, |ui, _| title(ui, panel));
+                        Row::new().gap(Gap::Item).fill_width().align(if caps { RowAlign::Start } else { RowAlign::Center }).show_at(ui, room, |ui, _| title(ui, panel));
                     }
                 }
                 if titled {

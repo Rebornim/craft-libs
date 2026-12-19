@@ -21,9 +21,11 @@ pub enum GroupAt {
 }
 
 /// The style of a flyout: its surface and padding come from the container.
-#[derive(Clone, Debug, Default, PartialEq, ComponentStyle)]
+#[derive(Clone, Debug, PartialEq, ComponentStyle)]
 #[non_exhaustive]
 pub struct FlyoutStyle {
+    /// The accent edge of a titled flyout.
+    edge: crate::style::StyleColor,
     #[style(metrics)]
     metrics: Metrics,
 }
@@ -213,8 +215,8 @@ impl Component for Flyout {
     type Style = FlyoutStyle;
     type Output = FlyoutOutput;
 
-    fn style(_: &StyleCx<'_>, _: FlyoutStyleKey) -> FlyoutStyle {
-        FlyoutStyle::default()
+    fn style(cx: &StyleCx<'_>, _: FlyoutStyleKey) -> FlyoutStyle {
+        FlyoutStyle { edge: cx.color(cx.tokens.color.accent.indicator), metrics: Metrics::new() }
     }
 
     fn sense(&self) -> Sense {
@@ -222,6 +224,12 @@ impl Component for Flyout {
     }
 
     fn paint_over(&mut self, ui: &mut PaintUi<'_>, cx: &Cx<'_, Self>) {
+        if cx.env.get::<crate::buttons::ActiveLook>() == crate::buttons::ActiveLook::Tint {
+            let accent = cx.style.edge;
+            let shape = crate::primitives::PaintShape::Rect(cx.rect.shrink(0.5), egui::CornerRadius::same(8));
+            ui.draw().stroke(&shape, crate::primitives::StrokeWidth::Thin, accent);
+            return;
+        }
         if self.docked {
             ui.draw().surface(cx.rect, SurfaceKind::Frame, Corners::None);
         }

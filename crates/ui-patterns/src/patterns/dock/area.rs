@@ -2219,6 +2219,7 @@ impl<P: Clone + Eq + Hash + Debug + Send + Sync + 'static> Pass<'_, P> {
         // the borrow lasts the call, never across the header hook, which borrows the host mutably.
         let source_key = |kind: &SourceKind<P>| panels.borrow().source_key(kind);
         // The group with `members[at]` shown: as it shows, or as it is measured.
+        let titled_flyouts = crate::runtime::env::Env::of(ui).get::<crate::buttons::ActiveLook>() == crate::buttons::ActiveLook::Tint;
         let make = |at: usize, minimized: bool| {
             let panels = &panels;
             let words = &words;
@@ -2289,6 +2290,9 @@ impl<P: Clone + Eq + Hash + Debug + Send + Sync + 'static> Pass<'_, P> {
                 if scene.config.centered_titled_headers || spec.menu_at_start {
                     group = group.centered_title().menu_at_start(spec.menu_at_start);
                 }
+            }
+            if look.flyout && titled_flyouts {
+                group = group.centered_title().tab_look(crate::tabs::PanelTabLook::Underline);
             }
             if scene.config.wheel_selects_tabs {
                 group = group.wheel_selects_tabs();
