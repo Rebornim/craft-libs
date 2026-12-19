@@ -1480,7 +1480,9 @@ fn paint_step(p: &mut Pass<'_, '_, '_>, ui: &mut Ui, env: &Env, h: &mut HostStep
     }
     // Paint and content stay inside the rect (grown by the type's declared outset), however small the room is.
     h.outer_clip = ui.clip_rect();
-    h.inside = e.core_ref().rect.expand(e.paint_outset(&env.tokens)).intersect(h.outer_clip);
+    let bleeds = env.values.get::<crate::contract::SidePaint>() == crate::contract::SidePaint::Bleeds;
+    let side = if bleeds { env.tokens.tokens().space.pad.regular } else { 0.0 };
+    h.inside = e.core_ref().rect.expand(e.paint_outset(&env.tokens)).expand2(Vec2::new(side, 0.0)).intersect(h.outer_clip);
     ui.set_clip_rect(h.inside);
     match bar_rule {
         Some(line) => {
