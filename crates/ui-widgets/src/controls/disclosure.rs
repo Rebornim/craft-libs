@@ -221,6 +221,31 @@ pub struct DisclosureStyle {
     side: f32,
 }
 
+/// Which arrow a [`Disclosure`] draws. An app sets it for the panels that want it (`with_env`) or once at its root.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, crate::runtime::env::EnvValue, crate::contract::MemoProps)]
+#[env(style)]
+#[non_exhaustive]
+pub enum DisclosureLook {
+    /// The filled triangle.
+    #[default]
+    Triangle,
+    /// The fine stroked chevron a dropdown has, down while open.
+    Chevron,
+}
+
+/// What a [`Disclosure`] is of the control it belongs to, for a header that draws its arrow away from its title.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, crate::contract::MemoProps)]
+#[non_exhaustive]
+pub enum DisclosurePart {
+    /// The arrow and the button in one.
+    #[default]
+    Whole,
+    /// The button alone, which shows no arrow.
+    Button,
+    /// The arrow alone: a click on it toggles, and the keyboard and the access tree reach the button instead.
+    Arrow,
+}
+
 /// How a [`Disclosure`] turns between closed and open.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, crate::contract::MemoProps)]
 #[non_exhaustive]
@@ -256,12 +281,15 @@ pub struct Disclosure<'a> {
     /// How the glyph turns between closed and open.
     #[prop]
     turn: DisclosureTurn,
+    /// Whether this is the arrow, the button or both.
+    #[prop]
+    part: DisclosurePart,
 }
 
 impl<'a> Disclosure<'a> {
     /// A disclosure of `open`.
     pub fn new(open: Bind<'a, bool>) -> Self {
-        Disclosure { common: Common::new(), open, node: true, turn: DisclosureTurn::default() }
+        Disclosure { common: Common::new(), open, node: true, turn: DisclosureTurn::default(), part: DisclosurePart::default() }
     }
 
     /// The side of the square a disclosure measures under `control`, for a composite that lays out room for its face
@@ -290,7 +318,7 @@ impl Component for Disclosure<'_> {
     }
 
     fn sense(&self) -> Sense {
-        Sense::CLICK | Sense::FOCUS
+        if self.part == DisclosurePart::Arrow { Sense::CLICK } else { Sense::CLICK | Sense::FOCUS }
     }
 
     fn bind(&mut self) -> Option<BindMut<'_, bool>> {
@@ -305,15 +333,26 @@ impl Component for Disclosure<'_> {
     }
 
     fn access(&self, access: &mut crate::contract::Access, cx: &Cx<'_, Self>) {
-        if !self.node {
+        if !self.node || self.part == DisclosurePart::Arrow {
             access.role(Role::None);
         }
         access.expanded(cx.value().copied().unwrap_or(false));
     }
 
     fn paint(&mut self, ui: &mut PaintUi<'_>, cx: &Cx<'_, Self>) {
+        if self.part == DisclosurePart::Button {
+            return;
+        }
+
         let open = cx.anim_bool("open", cx.value().copied().unwrap_or(false), spec::OPEN_RISE);
         let rect = Rect::from_center_size(cx.rect.center(), Vec2::splat(cx.style.glyph.side));
+        if cx.env.get::<DisclosureLook>() == DisclosureLook::Chevron {
+            let glyph = DisclosureGlyph { open, ..DisclosureGlyph::dropdown_form() };
+            let points = glyph.turned(self.turn).path(rect, cx.env.direction());
+            ui.draw().stroke_path(points, StrokeWidth::Thin, cx.resolve(&cx.style.glyph.color));
+            return;
+        }
+
         let points = DisclosureGlyph::new(open).turned(self.turn).path(rect, cx.env.direction());
         ui.draw().fill(&PaintShape::Polygon(points), cx.resolve(&cx.style.glyph.color));
     }

@@ -10,7 +10,8 @@ use crate::contract::{
     Access, Bind, BindMut, BodyCx, Collapse, Common, Component, Container, ContainerProps, Cx, DragBand, Edit as _, Gap, HeaderRegion, Outcome, Pad,
     Pointer as _, Props as _, REORDER_BAND, Role, SaveKey, Show as _, Sizing, WordSetCx as _, reorder,
 };
-use crate::runtime::env::Label;
+use crate::controls::disclosure::{Disclosure, DisclosureLook, DisclosurePart};
+use crate::runtime::env::{Label, with_env};
 use crate::style::{BandFill, ComponentStyle, StyleCx, SurfaceKind};
 use craft_behavior::{EditEvents, Insets, Metrics, PointerButton, PressPhase, Sense};
 use egui::{Id, Response, Ui};
@@ -210,16 +211,30 @@ impl<'a> Section<'a> {
 
     /// The header's weight: `Section` by default, under a rule; `Caption`, `Subheading`, `Quiet` or `Overline` for a
     /// heading over a group of controls, with no rule; `Band` on a canvas-filled band across the section's width, its
-    /// content inset by the control padding.
+    /// content inset by the control padding; `Sheet` on a deep band across the panel's width, its content in line with
+    /// the rows.
     #[must_use]
     pub fn strength(mut self, strength: HeaderStrength) -> Self {
         self.strength = strength;
-        let band = strength == HeaderStrength::Band;
+        let (fill, inset) = match strength {
+            HeaderStrength::Band => (Some(BandFill::Surface(SurfaceKind::Canvas)), Pad::Control),
+            HeaderStrength::Sheet => (Some(BandFill::Deep), Pad::None),
+            _ => (None, Pad::None),
+        };
         self.update_header(|mut header| {
-            header.fill = band.then_some(BandFill::Surface(SurfaceKind::Canvas));
-            header.inset = if band { Pad::Control } else { Pad::None };
+            header.fill = fill;
+            header.inset = inset;
+            // A sheet's chevron stands in the trailing region, and its rows keep clear of the band
+            let header = if strength == HeaderStrength::Sheet { header.trailing(true).gap(Gap::Item) } else { header };
             header.rule_above(strength.ruled())
         });
+        self
+    }
+
+    /// The header carries the rule of a boundary between panel sections, whatever its weight.
+    #[must_use]
+    pub fn ruled_header(mut self) -> Self {
+        self.update_header(|header| header.rule_above(true));
         self
     }
 
@@ -235,6 +250,21 @@ impl<'a> Section<'a> {
     pub fn actions(mut self, actions: impl IntoIterator<Item = HeaderAction>) -> Self {
         self.actions = actions.into_iter().collect();
         self
+    }
+}
+
+impl Section<'_> {
+    /// A sheet's chevron at the header's end edge, after the controls. The title is the button it belongs to.
+    fn end_chevron(&self, ui: &mut Ui, cx: &mut BodyCx<'_>) {
+        let label = cx.label();
+        let open = cx.open_and_gate().0;
+        with_env(
+            ui,
+            |overrides| {
+                overrides.values.set(DisclosureLook::Chevron);
+            },
+            |ui| Disclosure::new(Bind::bound(open)).part(DisclosurePart::Arrow).label(label).show(ui),
+        );
     }
 }
 
@@ -297,6 +327,10 @@ impl Container for Section<'_> {
     fn controls(&mut self, ui: &mut Ui, cx: &mut BodyCx<'_>) {
         if let Some(controls) = self.controls.as_mut() {
             controls(ui, cx);
+        }
+
+        if self.strength == HeaderStrength::Sheet && self.collapsible {
+            self.end_chevron(ui, cx);
         }
     }
 
