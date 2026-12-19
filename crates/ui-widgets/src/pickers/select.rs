@@ -64,6 +64,21 @@ pub struct SelectStyle {
     cell: f32,
 }
 
+/// How every plain select field in scope is dressed. An app sets it at its root or around a panel; the default is the
+/// theme's field.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, crate::runtime::env::EnvValue, crate::contract::MemoProps)]
+#[env(style)]
+#[non_exhaustive]
+pub enum SelectDress {
+    /// The theme's dropdown field.
+    #[default]
+    Field,
+    /// Filled as a button, with no edge at rest.
+    Button,
+    /// [`Button`](SelectDress::Button) with the picked entry in the strong role.
+    StrongButton,
+}
+
 /// How a select's closed box looks and how wide it is.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
 #[non_exhaustive]
@@ -505,6 +520,9 @@ impl<T: Value + 'static> Component for Select<'_, T> {
         let off = cx.color(cx.tokens.color.text.disabled);
         let (ink, muted) = (cx.ink(Ink::OnPanel), cx.color(cx.tokens.color.text.faint));
         let surface = match key.look {
+            SelectLook::Field | SelectLook::Fitted if cx.env::<SelectDress>() != SelectDress::Field => {
+                borderless(cx, cx.tokens.color.surface.control)
+            }
             SelectLook::Field | SelectLook::Fitted => cx.dropdown(),
             SelectLook::Quiet | SelectLook::Caption => borderless(cx, cx.tokens.color.surface.panel),
             SelectLook::Filled => borderless(cx, cx.tokens.color.surface.control),
@@ -838,7 +856,9 @@ impl<T: Value + 'static> Component for Select<'_, T> {
         let mixed = self.mixed_word(&cx.words::<PickerWords>());
         let (text, muted) = self.shown(cx.value(), &mixed);
         let text = text.map_or(Label::Empty, |text| cx.env.resolve(text));
-        let mut face = self.marked(SelectFace::new(text).fit(self.fits(cx.resolved.sizing(), cx.env.get::<InBar>().0)).role(self.look.role()));
+        let strong = cx.env.get::<SelectDress>() == SelectDress::StrongButton && matches!(self.look, SelectLook::Field | SelectLook::Fitted);
+        let role = if strong { TypeRole::BodyStrong } else { self.look.role() };
+        let mut face = self.marked(SelectFace::new(text).fit(self.fits(cx.resolved.sizing(), cx.env.get::<InBar>().0)).role(role));
         if let Some(icon) = self.face_icon.as_ref().or_else(|| held.and_then(|at| self.entries[at].icon_spec())) {
             face = face.leading(icon.clone());
         }

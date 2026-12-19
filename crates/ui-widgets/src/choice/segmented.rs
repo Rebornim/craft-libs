@@ -26,6 +26,9 @@ use egui::{Rect, Vec2, pos2, vec2};
 const SEGMENT: PartKey = PartKey::new("segment");
 /// The one button a folded strip shows.
 const FOLD: PartKey = PartKey::new("fold");
+/// How far a segment sits inside the strip's well, and the well's corners.
+const WELL_INSET: f32 = 2.0;
+const WELL_RADIUS: u8 = 5;
 
 /// The style of a segmented row.
 #[derive(Clone, Debug, PartialEq, ComponentStyle)]
@@ -44,6 +47,8 @@ pub struct SegmentedStyle {
     glyph: f32,
     /// The dot on the folded strip's icon button while a value is picked.
     marker: MarkerStyle,
+    /// The well and edge a strip of words sits in, its segments sharing it: where an app's on look is a tint.
+    well: Option<(crate::style::StyleColor, crate::style::StyleColor)>,
 }
 
 /// A row of segments over one value. A `Mixed` binding picks none.
@@ -154,6 +159,11 @@ impl<'a, T: Value + 'static> Segmented<'a, T> {
         let mut segments = self.segments().peekable();
         let icons_only = segments.peek().is_some() && segments.all(|(_, entry)| entry.icon_spec().is_some());
         if icons_only { style.icon_gap } else { style.gap }
+    }
+
+    /// Whether the strip's segments sit in one well: words only, under a style that has one.
+    fn boxed(&self, style: &SegmentedStyle) -> bool {
+        style.well.is_some() && self.segments().all(|(_, entry)| entry.icon_spec().is_none())
     }
 
     /// Whether a `Fold` strip folds in `room`: its one line, `gap` between the segments `wants` wide, is wider. Measure
@@ -272,6 +282,8 @@ impl<T: Value + 'static> Component for Segmented<'_, T> {
             height: control.height,
             glyph: cx.segment_control().icon,
             marker: MarkerStyle::of(cx),
+            well: (cx.env::<ActiveLook>() == ActiveLook::Tint)
+                .then(|| (cx.color(cx.tokens.color.surface.sunken), cx.color(cx.tokens.color.line.control_edge))),
         }
     }
 
@@ -307,7 +319,8 @@ impl<T: Value + 'static> Component for Segmented<'_, T> {
     /// icon or one cut to its line, its label as the fallback. A `Fold` strip whose line `rect` does not hold is one
     /// button that toggles the menu of the entries.
     fn parts(&mut self, rect: Rect, cx: &mut PartsCx<'_, Self>) {
-        let (gap, between, rtl) = (cx.style.gap, self.segment_gap(cx.style), cx.flow.is_rtl());
+        let boxed = self.boxed(cx.style);
+        let (gap, between, rtl) = (cx.style.gap, if boxed { 0.0 } else { self.segment_gap(cx.style) }, cx.flow.is_rtl());
         let wants = self.widths(cx);
         if self.folds(&wants, rect.width(), between) {
             let cell = Flow::new(rect, rtl).span(0.0, rect.height().min(rect.width()));
@@ -328,6 +341,7 @@ impl<T: Value + 'static> Component for Segmented<'_, T> {
         let current = self.position_of(cx.value());
         for (slot, (at, entry)) in self.segments().enumerate() {
             let cell = placement.rect(slot, rect, gap, rtl);
+            let cell = if boxed { cell.shrink(WELL_INSET) } else { cell };
             let mut part = cx.part(Self::part(at), cell);
             let named = entry.icon_spec().is_some() || cell.width() < placement.wants[slot] - 0.5;
             let tip = match (entry.why_disabled(), entry.description_text()) {
@@ -419,8 +433,15 @@ impl<T: Value + 'static> Component for Segmented<'_, T> {
             }
             return;
         }
+        if let Some((fill, edge)) = cx.style.well.filter(|_| self.boxed(cx.style)) {
+            let shape = PaintShape::Rect(cx.content_rect, egui::CornerRadius::same(WELL_RADIUS));
+            ui.draw().fill(&shape, fill);
+            ui.draw().stroke(&shape, crate::primitives::StrokeWidth::Thin, edge);
+        }
+        let picked = self.position_of(cx.value());
         for (at, entry) in self.segments() {
-            ui.face(Self::part(at), Self::face(entry));
+            let strong = picked == Some(at) && cx.style.well.is_some();
+            ui.face(Self::part(at), Segment { strong, ..Self::face(entry) });
         }
     }
 
@@ -465,6 +486,8 @@ struct Segment {
     hue: Option<Hue>,
     /// The segment's entry is marked as modified: a dot in the segment's ink follows its face.
     marked: bool,
+    /// The picked word reads in the strong role.
+    strong: bool,
 }
 
 impl Segment {
@@ -473,7 +496,7 @@ impl Segment {
     }
 
     fn new(label: Label, icon: Option<IconSpec<'static>>) -> Self {
-        Segment { common: Common::new(), icon_only: icon.is_some(), icon, hue: None, marked: false }.label(label)
+        Segment { common: Common::new(), icon_only: icon.is_some(), icon, hue: None, marked: false, strong: false }.label(label)
     }
 
     /// The room a marked segment keeps after its face for the dot: the gap and the dot's side; none unmarked.
@@ -485,7 +508,7 @@ impl Segment {
         FaceSpec {
             arrangement: crate::buttons::Arrangement::Inline,
             label: if self.icon.is_some() { "" } else { label },
-            role: None,
+            role: self.strong.then_some(TypeRole::BodyStrong),
             lead: self.icon.as_ref(),
             picture: None,
             trail: None,
@@ -518,8 +541,12 @@ impl Component for Segment {
         let own = (!key.icon_only).then(|| cx.env::<crate::buttons::TextToggleLook>().look).flatten();
         let (selected, selected_hover, on_ink) = match own.unwrap_or_else(|| cx.env::<ActiveLook>()) {
             ActiveLook::Accent => (c(colors.state.selected), c(colors.state.selected_hover), c(colors.text.on_selected)),
-            ActiveLook::Pressed | ActiveLook::Tint | ActiveLook::Ink | ActiveLook::Bare => (c(colors.state.pressed), c(colors.state.pressed), c(colors.text.normal)),
-            ActiveLook::Control => (c(colors.surface.control), c(colors.surface.control), c(colors.text.normal)),
+            ActiveLook::Tint if key.icon_only => {
+                let fill = c(craft_theme::over(colors.accent.indicator.faded(0.4), colors.surface.panel));
+                (fill, fill, c(colors.text.normal))
+            }
+            ActiveLook::Pressed | ActiveLook::Ink | ActiveLook::Bare => (c(colors.state.pressed), c(colors.state.pressed), c(colors.text.normal)),
+            ActiveLook::Control | ActiveLook::Tint => (c(colors.surface.control), c(colors.surface.control), c(colors.text.normal)),
             ActiveLook::Solid => (c(colors.accent.fill), c(colors.accent.fill_hover), c(colors.text.on_accent_fill)),
             ActiveLook::Inverted => (c(colors.surface.inverse), c(colors.surface.inverse), c(colors.text.on_inverse)),
         };
@@ -531,6 +558,7 @@ impl Component for Segment {
             c(colors.line.control_edge),
             c(colors.line.divider),
         ));
+        let line = if cx.env::<ActiveLook>() == ActiveLook::Tint { Stateful::new(clear) } else { line };
         let edge = cx.kind_edge(SurfaceKind::Raised, line);
         let (muted, off) = (c(colors.text.muted), c(colors.text.disabled));
         let ink = Stateful::new(muted).off(States::new(muted, muted, muted, off)).on(States::new(on_ink, on_ink, on_ink, off));

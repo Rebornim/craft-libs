@@ -736,7 +736,11 @@ impl ListRow<'_> {
         let cells_of = if self.sub_row || sizes.soft {
             let toggle = |key: &ColumnKey| self.toggle_columns.contains(key) || self.toggles.iter().any(|toggle| toggle.column == *key);
             let mut cells = columns.to_vec();
-            craft_behavior::sub_row_cells(&mut cells, toggle, if self.sub_row { self.sub_steps } else { self.levels() } as f32 * sizes.indent, rtl);
+            // A soft row keeps its toggles in their own columns, moved by its level alone
+            let columns_width: f32 = cells.iter().filter(|(key, _)| toggle(key)).map(|(_, cell)| cell.width()).sum();
+            let indent =
+                if self.sub_row { self.sub_steps as f32 * sizes.indent } else { self.levels() as f32 * sizes.indent - columns_width };
+            craft_behavior::sub_row_cells(&mut cells, toggle, indent, rtl);
             moved = cells;
             &moved[..]
         } else {
