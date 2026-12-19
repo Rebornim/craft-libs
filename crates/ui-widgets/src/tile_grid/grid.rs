@@ -1001,6 +1001,11 @@ impl<K: Clone + Eq + Hash + Send + Sync + 'static> Component for TileGrid<'_, K>
                 cx.part(section_part(&declared.key), rect);
                 continue;
             }
+            if self.group_heads == GroupHeads::Plain && !self.can_move_groups {
+                // A plain title does nothing, so it takes no press and does not light under the pointer.
+                cx.part(section_part(&declared.key), rect);
+                continue;
+            }
             let priority = HitPriority::new(HitLevel::Edge, 0);
             let sense = Sense::CLICK | Sense::TAKE_FOCUS | if self.can_move_groups { Sense::DRAG } else { Sense::empty() };
             cx.part(section_part(&declared.key), rect).sense(sense).priority(priority).over().pointer_only(HEADER_KEYS);
