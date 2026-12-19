@@ -616,7 +616,8 @@ impl TipStyle {
             };
             // The shadow falls outside the card's own rect
             let reach = f32::from(CARD_SHADOW_BLUR) + f32::from(CARD_SHADOW_DROP);
-            let painter = ui.ui.painter().with_clip_rect(rect.expand(reach));
+            let mut painter = ui.ui.painter().clone();
+            painter.set_clip_rect(rect.expand(reach));
             painter.add(shadow.as_shape(rect, self.surface.radius));
         }
         ui.draw().surface_look(rect, &self.surface, &state);
