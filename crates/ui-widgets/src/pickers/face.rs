@@ -108,6 +108,10 @@ pub struct SelectFace<'a> {
     #[style_key]
     #[prop]
     role: TypeRole,
+    /// The text and the arrow read in the muted ink.
+    #[style_key]
+    #[prop]
+    quiet_ink: bool,
 }
 
 impl<'a> SelectFace<'a> {
@@ -126,6 +130,7 @@ impl<'a> SelectFace<'a> {
             detail: None,
             thumb_size: None,
             role: TypeRole::Body,
+            quiet_ink: false,
         }
         .label(text)
     }
@@ -224,6 +229,7 @@ impl Component for SelectFace<'_> {
         let off = cx.color(cx.tokens.color.text.disabled);
         let (ink, muted) = (cx.ink(Ink::OnPanel), cx.color(cx.tokens.color.text.faint));
         let caption = cx.color(cx.tokens.color.text.muted);
+        let ink = if key.quiet_ink { muted } else { ink };
         let ink = Stateful::new(ink).off(States::new(ink, ink, ink, off));
         SelectFaceStyle {
             metrics,

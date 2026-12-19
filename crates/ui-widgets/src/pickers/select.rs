@@ -390,7 +390,7 @@ impl<'a, T: Value + 'static> Select<'a, T> {
     /// The face of `text`, with the face icon's and the picture's room before it, or the picture alone, when the select
     /// has a picture.
     fn sized_face(&self, text: Label, picture: bool, fit: bool) -> SelectFace<'static> {
-        let face = self.marked(SelectFace::new(text).fit(fit).role(self.look.role()));
+        let face = self.marked(SelectFace::new(text).fit(fit).role(self.look.role()).quiet_ink(self.look == SelectLook::PlainText));
         let face = match self.face_icon.clone() {
             Some(icon) => face.leading(icon),
             None => face,
@@ -508,7 +508,8 @@ impl<T: Value + 'static> Component for Select<'_, T> {
 
     fn style(cx: &StyleCx<'_>, key: SelectStyleKey<T>) -> SelectStyle {
         let off = cx.color(cx.tokens.color.text.disabled);
-        let (ink, muted) = (cx.ink(Ink::OnPanel), cx.color(cx.tokens.color.text.faint));
+        let muted = cx.color(cx.tokens.color.text.faint);
+        let ink = if key.look == SelectLook::PlainText { cx.color(cx.tokens.color.text.muted) } else { cx.ink(Ink::OnPanel) };
         let surface = match key.look {
             SelectLook::Field | SelectLook::Fitted => cx.dropdown(),
             SelectLook::Quiet | SelectLook::Caption => borderless(cx, cx.tokens.color.surface.panel),
@@ -709,7 +710,10 @@ impl<T: Value + 'static> Component for Select<'_, T> {
         let list = cx.id.with("options");
         let overlay = Overlay::dropdown().list(list);
         // The list as tall as its options within the screen, not the dropdown's share of the window.
-        let overlay = if self.lists_every_option { overlay.fit(crate::contract::overlay::OverlayFit::Content) } else { overlay };
+        let overlay = if self.lists_every_option { {
+            let place = overlay.place.clone().covering_anchor();
+            overlay.place(place).fit(crate::contract::overlay::OverlayFit::Content)
+        } } else { overlay };
         let overlay = match self.list_width {
             Some(width) if width.is_finite() && width > 0.0 => overlay.min_width(MinWidth::Points(width)),
             _ => overlay,
@@ -850,7 +854,7 @@ impl<T: Value + 'static> Component for Select<'_, T> {
         let mixed = self.mixed_word(&cx.words::<PickerWords>());
         let (text, muted) = self.shown(cx.value(), &mixed);
         let text = text.map_or(Label::Empty, |text| cx.env.resolve(text));
-        let mut face = self.marked(SelectFace::new(text).fit(self.fits(cx.resolved.sizing(), cx.env.get::<InBar>().0)).role(self.look.role()));
+        let mut face = self.marked(SelectFace::new(text).fit(self.fits(cx.resolved.sizing(), cx.env.get::<InBar>().0)).role(self.look.role()).quiet_ink(self.look == SelectLook::PlainText));
         if let Some(icon) = self.face_icon.as_ref().or_else(|| held.and_then(|at| self.entries[at].icon_spec())) {
             face = face.leading(icon.clone());
         }
