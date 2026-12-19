@@ -927,7 +927,8 @@ impl Component for TitleRow<'_> {
         }
         let capitals =
             matches!(self.strength, HeaderStrength::Overline | HeaderStrength::Band | HeaderStrength::Capitals).then(|| craft_i18n::to_display_upper(cx.resolved.label));
-        let mut title = TextRun::new(capitals.as_deref().unwrap_or(cx.resolved.label)).role(role).elide();
+        let scale = if self.strength == HeaderStrength::Capitals { 11.0 / 12.0 } else { 1.0 };
+        let mut title = TextRun::new(capitals.as_deref().unwrap_or(cx.resolved.label)).role(role).size_scale(scale).elide();
         if matches!(self.strength, HeaderStrength::Caption | HeaderStrength::Quiet | HeaderStrength::Overline | HeaderStrength::Band) {
             title = title.color(cx.resolve(&cx.style.text.color));
         }

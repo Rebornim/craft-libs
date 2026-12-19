@@ -259,6 +259,8 @@ impl Component for IconButton<'_> {
             let clear = cx.color(craft_theme::Rgba::TRANSPARENT);
             surface.fill.off = States::new(clear, clear, clear, clear);
             glyph.color.off = cx.quiet_ink().off;
+            glyph.color.off.rest = super::compact_rest(cx);
+            glyph.side = super::COMPACT_BARE_GLYPH;
         }
         let marker = MarkerStyle::of(cx);
         // On a side menu's brand surface the glyph reads in the menu's ink and its bands lie over the brand colour, as a

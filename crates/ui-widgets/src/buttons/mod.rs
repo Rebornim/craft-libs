@@ -118,6 +118,18 @@ pub(crate) const COMPACT_SIDE: f32 = 18.0;
 pub(crate) const COMPACT_GLYPH: f32 = 12.0;
 pub(crate) const COMPACT_PILL: f32 = 22.0;
 
+/// The side of a compact button's bare glyph, which has no plate to stand in.
+pub(crate) const COMPACT_BARE_GLYPH: f32 = 14.5;
+
+/// How much of the faint ink a compact button's resting glyph shows over the panel.
+const COMPACT_REST: f32 = 0.78;
+
+/// The resting ink of a compact button's glyph.
+pub(crate) fn compact_rest(cx: &crate::style::StyleCx<'_>) -> crate::style::StyleColor {
+    let color = &cx.tokens.color;
+    cx.color(craft_theme::over(color.text.faint.faded(COMPACT_REST), color.surface.panel))
+}
+
 /// Whether buttons styled in `cx` are compact.
 pub(crate) fn compact(cx: &crate::style::StyleCx<'_>) -> bool {
     cx.env::<SheetButtons>() == SheetButtons::Compact
