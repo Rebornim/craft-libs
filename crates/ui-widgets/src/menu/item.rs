@@ -77,12 +77,12 @@ fn shared_width(ctx: &Context, column: &ColumnKey, own: f32) -> f32 {
 
 /// The metrics of a menu row. Its content sits `space.pad.regular` in from the popup's own padding, so a label starts
 /// clear of the edge; under [`MenuGutters::Both`] the slots at the row's two ends are that inset. The text line sets a
-/// `compact` row's height, as in a classic menu; any other row stands a menu row high.
+/// `compact` row's height, as in a classic menu; any other row stands as high as [`MenuRows`] says.
 pub(super) fn row_metrics(cx: &StyleCx<'_>, compact: bool) -> Metrics {
     let pad = if cx.env::<MenuGutters>() == MenuGutters::Both { 0.0 } else { cx.tokens.space.pad.regular };
     let mut metrics = cx.control().metrics();
     metrics.padding = Insets::new(pad, pad, metrics.padding.top, metrics.padding.bottom);
-    metrics.min_size.y = if compact { 0.0 } else { cx.menu_row_height() };
+    metrics.min_size.y = if compact { 0.0 } else { cx.env::<MenuRows>().height(cx) };
     metrics
 }
 
@@ -377,6 +377,39 @@ pub enum MenuHeadingLook {
     /// In the detail's look, in capitals ("ADD EFFECT"), as a small overline over the rows it names: TextureCraft's.
     /// The heading's accessible name stays as written.
     Overline,
+}
+
+/// How high and how large the rows of menus read. An app sets it at its root (`RootEnv::values`) for every menu, or on
+/// the scope a menu opens from (`with_env`).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, crate::runtime::env::EnvValue, crate::contract::MemoProps)]
+#[env(style)]
+#[non_exhaustive]
+pub enum MenuRows {
+    /// A menu row high (`size.row.menu`), in the body type.
+    #[default]
+    Theme,
+    /// An item row high (`size.row.item`), in the body type: a tool bar's small menus in an app with higher menu rows.
+    Item,
+    /// A menu row high, in the large body type, the menu bar's titles too. TextureCraft's.
+    Large,
+}
+
+impl MenuRows {
+    /// The role of a row's label.
+    pub(super) fn role(self) -> TypeRole {
+        match self {
+            MenuRows::Theme | MenuRows::Item => TypeRole::Body,
+            MenuRows::Large => TypeRole::BodyLarge,
+        }
+    }
+
+    /// The least height of a row under `cx`.
+    fn height(self, cx: &StyleCx<'_>) -> f32 {
+        match self {
+            MenuRows::Theme | MenuRows::Large => cx.menu_row_height(),
+            MenuRows::Item => cx.item_row_height(),
+        }
+    }
 }
 
 /// A row of a menu: a label, an optional icon, a check or radio mark, shortcut text and a detail line under the label.
@@ -757,7 +790,7 @@ impl Component for MenuItem<'_> {
         MenuItemStyle {
             surface,
             metrics: row_metrics(cx, key.compact),
-            text: TextLook::new(TypeRole::Body, ink(normal)),
+            text: TextLook::new(cx.env::<MenuRows>().role(), ink(normal)),
             icon: IconLook::new(control.icon, ink(normal)),
             detail: TextLook::new(TypeRole::Caption, ink(muted)),
             shortcut_gap: tokens.space.gap.section,

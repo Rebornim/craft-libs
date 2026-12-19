@@ -837,6 +837,37 @@ fn a_menu_row_stands_a_menu_row_high() {
     assert!((control - menu).abs() < 0.5, "a row follows the control height when the app sets no menu row: {control} and {menu}");
 }
 
+/// The height of the row "Save" under the root value `rows`, in an app whose menu rows are higher than its items and
+/// whose large body type is larger, and the width of its text.
+fn save_row(rows: craft_ui::menu::MenuRows) -> (f32, f32) {
+    let mut sizes = craft_theme::AppSizes::default();
+    for (path, value) in [("size.row.menu", 44.0), ("typography.body_large.size", 24.0), ("typography.body_large.line_height", 28.0)] {
+        sizes.all.insert(path.to_owned(), craft_theme::SizeValue::Number(value));
+    }
+    let mut root = craft_ui::runtime::env::RootEnv::default();
+    root.sizes = Arc::new(sizes);
+    let mut fixture = Fixture::new(|ui| {
+        Menu::inline("File").show(ui, |ui, _| {
+            MenuItem::new("Save").show(ui);
+        });
+    });
+    fixture.root(root);
+    fixture.root_value(rows);
+    fixture.settle();
+    let row = fixture.by_label("Save").expect("the row is shown").rect;
+    (row.height(), run(&fixture, "Save").expect("the row's label").width())
+}
+
+/// `MenuRows::Item` lowers a menu's rows to a list item's height and `MenuRows::Large` sets them in the larger type at the
+/// menu row's height.
+#[trial]
+fn menu_rows_take_an_item_row_or_the_large_type() {
+    use craft_ui::menu::MenuRows;
+    let (theme, item, large) = (save_row(MenuRows::Theme), save_row(MenuRows::Item), save_row(MenuRows::Large));
+    assert!(item.0 < theme.0 && (item.1 - theme.1).abs() < 0.5, "an item row is lower, its text the same: {item:?} against {theme:?}");
+    assert!((large.0 - theme.0).abs() < 0.5 && large.1 > theme.1, "a large row is as high, its text larger: {large:?} against {theme:?}");
+}
+
 /// The pointer resting on a disabled row closes the submenu another row opened, as it does on an enabled row (#4136).
 #[trial]
 fn resting_on_a_disabled_row_closes_another_rows_open_submenu() {

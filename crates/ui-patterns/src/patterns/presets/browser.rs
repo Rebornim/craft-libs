@@ -1163,8 +1163,8 @@ impl<K: Clone + Eq + Hash + Send + Sync + MemoProps + 'static> PresetBrowser<'_,
                 local.filter.clear();
             }
             let mut events = band.as_mut().map(|band| band.show(ui)).unwrap_or_default();
-            // Under `Rule` every group is open and the state's open groups are not read.
-            let open: Vec<bool> = if group_heads == GroupHeads::Rule {
+            // Under `Rule` and `Plain` every group is open and the state's open groups are not read.
+            let open: Vec<bool> = if group_heads != GroupHeads::Titled {
                 vec![true; rows.len()]
             } else {
                 let test = local.open_test(rows, default_open);
@@ -1515,7 +1515,7 @@ fn list_view<K: Clone + Eq + Hash + Send + Sync + MemoProps + 'static>(props: &m
     let matcher = (!query.is_empty()).then(|| Matcher::new(&env.folder(), &query));
     let shown = shown_rows(rows, &open_flags, matcher.as_ref(), props.group_search);
     let counted = |at: usize| rows[at].count.map(|n| words.group_count.text(n as u64, &env.format().integer(n as u64)));
-    let ruled_heads = group_heads == GroupHeads::Rule;
+    let ruled_heads = group_heads != GroupHeads::Titled;
     let select_groups = props.select_groups && !ruled_heads && !names && select != SelectMode::None;
     let shown_selection = Selection::new(
         held.items.iter().cloned().map(BrowserKey::of).collect(),

@@ -4,6 +4,7 @@ use super::dress::{RowDress, SelectPicture};
 use crate::contract::{Entry, Props as _, TooltipSpec};
 use crate::list::{ChosenOption, HueTarget, ListRow, ThumbAspect, ThumbSize};
 use crate::runtime::env::Label;
+use crate::style::TypeRole;
 use craft_behavior::{DisplayOrder, ItemSource};
 use std::borrow::Cow;
 
@@ -44,11 +45,19 @@ pub(super) struct EntryRows<'e, 'l, T> {
     marked: bool,
     /// How a group's heading reads.
     heading: PickListHeading,
+    /// The options read in the large body type.
+    large: bool,
 }
 
 impl<'e, 'l, T> EntryRows<'e, 'l, T> {
     pub(super) fn new(entries: &'e [Entry<T>], labels: &'l [Label], chosen: ChosenOption, heading: PickListHeading) -> Self {
-        EntryRows { entries, labels, marked: chosen != ChosenOption::Accent, heading }
+        EntryRows { entries, labels, marked: chosen != ChosenOption::Accent, heading, large: false }
+    }
+
+    /// The rows with their options in the large body type when `large`.
+    pub(super) fn large(mut self, large: bool) -> Self {
+        self.large = large;
+        self
     }
 
     /// The row of the entry at `at`: its label, in the entry's hue when it has one, and icon as an option, checked
@@ -71,6 +80,7 @@ impl<'e, 'l, T> EntryRows<'e, 'l, T> {
         };
         let row = ListRow::new(self.labels[at].clone()).option().enabled(entry.is_enabled());
         let row = if self.marked { row.check(chosen == Some(at)) } else { row };
+        let row = if self.large { row.role(TypeRole::BodyLarge) } else { row };
         // The collection's member node puts the picker's key before the entry key.
         let row = match entry.key_text() {
             Some(key) => row.automation_key(key),

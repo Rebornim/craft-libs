@@ -1077,3 +1077,33 @@ fn an_insert_gap_at_rest_is_muted() {
     let hovered = strokes(&fixture.frame_shapes());
     assert!(hovered.iter().any(|color| !rest.contains(color)), "the gap under the pointer is drawn in another colour: {rest:?} / {hovered:?}");
 }
+
+/// Under `GroupHeads::Plain` a closed group shows its tiles, its title is a heading that scrolls with them, and Tab finds no
+/// header to stop at.
+#[craft_ui::testing::trial]
+fn plain_group_titles_open_and_close_nothing() {
+    let opened = |heads: GroupHeads| {
+        let events = Rc::new(RefCell::new(0));
+        let held = events.clone();
+        let mut fixture = Fixture::new(move |ui| {
+            let source = keyed(&[0usize, 1, 2, 3], |key: &usize| *key);
+            let groups = [TileGroup::new(100, 0, 2, "Morning"), TileGroup::new(101, 2, 2, "Evening")];
+            let out = TileGrid::new("Library").column_rule(ColumnRule::Exactly(1)).groups(&groups).collapsible().group_heads(heads).show_items(
+                ui,
+                &source,
+                &mut |key, _| Tile::new(format!("Tile {key}")),
+            );
+            *held.borrow_mut() += out.events.iter().filter(|event| matches!(event, GridEvent::GroupOpen { .. })).count();
+        });
+        fixture.room(Vec2::new(300.0, 2000.0)).settle();
+        let title = fixture.by_label("Evening").expect("the group's title");
+        fixture.click_at(egui::pos2(title.rect.left() + 8.0, title.rect.center().y)).settle();
+        let count = *events.borrow();
+        (count, fixture.tree().role_of(title.node))
+    };
+    let (titled, _) = opened(GroupHeads::Titled);
+    assert!(titled > 0, "a titled group opens and closes from its disclosure");
+    let (plain, role) = opened(GroupHeads::Plain);
+    assert_eq!(plain, 0, "a plain title opens and closes nothing");
+    assert_eq!(role, Some(craft_ui::contract::Role::HEADING), "a plain title reads as a heading");
+}
