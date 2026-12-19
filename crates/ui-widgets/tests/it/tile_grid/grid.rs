@@ -12,7 +12,7 @@ use craft_ui::runtime::env::Label;
 use craft_ui::testing::{Fixture, Target, pointer};
 use craft_ui::tile_grid::{
     Around, ArrangeSpacing, CaptionPlace, ColumnRule, GridEvent, GridZoom, GroupHeads, HeaderScroll, PictureEdge, TailRow, Tile, TileGrid, TileGroup,
-    TileZoom, Tiling, ZoomStep, arrange,
+    TilePick, TileZoom, Tiling, ZoomStep, arrange,
 };
 use egui::{Key, Modifiers, Pos2, Rect, Vec2};
 use std::cell::{Cell, RefCell};
@@ -1127,4 +1127,31 @@ fn a_plain_group_title_does_not_light_under_the_pointer() {
     };
     assert!(lights(GroupHeads::Titled), "a titled head lights under the pointer");
     assert!(!lights(GroupHeads::Plain), "a plain title does not");
+}
+
+/// Under `TilePick::Tile` the accent outline of the picked tile goes round its name too; by default it goes round the
+/// picture alone.
+#[craft_ui::testing::trial]
+fn a_tile_picked_as_a_whole_is_outlined_round_its_name() {
+    let outlines_name = |pick: TilePick| {
+        let mut fixture = Fixture::new(move |ui| {
+            let source = keyed(&[0usize, 1], |key: &usize| *key);
+            let _ = TileGrid::new("Alphas")
+                .selection(Bind::given(Selection::single(0)))
+                .show_items(ui, &source, &mut |key, _| Tile::new(format!("Alpha {key}")));
+        });
+        fixture.root_value(pick);
+        fixture.room(Vec2::new(300.0, 600.0)).settle();
+        let shapes = fixture.frame_shapes();
+        let name = shapes
+            .iter()
+            .find_map(|shape| match shape {
+                egui::Shape::Text(run) if run.galley.text() == "Alpha 0" => Some(run.visual_bounding_rect()),
+                _ => None,
+            })
+            .expect("the picked tile's name is painted");
+        shapes.iter().any(|shape| matches!(shape, egui::Shape::Rect(rect) if rect.stroke.width > 0.0 && rect.stroke.color.a() > 0 && rect.rect.contains_rect(name) && rect.rect.width() < 200.0))
+    };
+    assert!(outlines_name(TilePick::Tile), "the whole tile is outlined");
+    assert!(!outlines_name(TilePick::Picture), "by default only its picture is");
 }

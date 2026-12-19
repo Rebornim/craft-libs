@@ -319,6 +319,8 @@ All crates share the workspace version. See [the versioning policy](docs/version
   pickers' "Mixed". A mixed select now reads that word as its accessible value instead of an empty one.
 - `Button::read_only_look` keeps a disabled button's enabled look, for an action of something read-only that says so
   itself. The button still reports disabled and takes no press; without the flag nothing changes.
+- `tile_grid::TilePick::Tile` outlines a picked plain tile round its name, sets that name strong and fills the tile under
+  the pointer, in place of the ring on its picture. Opt-in, at the root or around one grid.
 - `style::PopupLook` draws menus, open lists and popovers as a card with a hairline edge, or as a tool row's darker menu.
   `ChosenOption::Tint` no longer keeps a mark column, and an `ItalicCaption` heading reads in its options' size. The
   defaults are unchanged.
