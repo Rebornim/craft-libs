@@ -135,6 +135,8 @@ pub enum Pad {
     None,
     /// `space.gap.tight`: a hairline frame around a compact group, as a small floating action bar's.
     Tight,
+    /// `space.pad.chip`: a tool row's small menu ([`PopupLook::Tool`](crate::style::PopupLook::Tool)).
+    Chip,
     /// `space.pad.control`.
     Control,
     /// `space.pad.regular`.

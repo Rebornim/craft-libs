@@ -183,7 +183,8 @@ All crates share the workspace version. See [the versioning policy](docs/version
   its field slide over it.
 - `ChosenOption::Tint` marks the chosen option with a quiet accent tint and its check mark, without an outline.
 - `SelectLook::PlainText` and `SelectLook::Button`: a value in a list row as plain text, and a filled button with a
-  triangle. `ActiveLook::Sunken` fills the button of an open menu with the sunken surface.
+  triangle. `ActiveLook::Tab` with `Menu::tab_of` joins a
+  panel button to its open menu as a tab.
 - `GroupHeads::Plain` titles the groups of a grid without a disclosure. `PresetPicker::group_heads` and `opens_up`
   pass it on and open the popover above its field.
 

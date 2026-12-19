@@ -161,7 +161,12 @@ pub(crate) fn container_style(tokens: &UiTokens, kind: SurfaceKind, look: PopupL
         PopupLook::Picker => (style.fill, colors.line.control_edge, radius.window + 1.0, hard([2, 4])),
     };
     let edge = SurfaceEdge::Border(Stroke::new(StrokeStep::W1.width(1.0), color(edge)));
-    SurfaceStyle { fill, edge, radius: UiTokens::corner(radius), shadow }
+    let mut radius = UiTokens::corner(radius);
+    if look == PopupLook::Tool {
+        // The menu hangs from its button as from a tab, so the corner under the button is square.
+        radius.nw = 0;
+    }
+    SurfaceStyle { fill, edge, radius, shadow }
 }
 
 /// The look of `kind` in `tokens`.
