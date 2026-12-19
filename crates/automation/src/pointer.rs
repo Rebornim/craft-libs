@@ -550,6 +550,18 @@ pub fn pause(ctx: &Context) {
     ctx.with_plugin(|p: &mut Plugin| p.paused = true);
 }
 
+/// Which of the command's stops (its index in [`Work::stops`]) the pointer is working now, while it acts one out: an
+/// app that does the stops' input itself holds the show ([`pause`]) on a stop until it has given it.
+pub fn stop_now(ctx: &Context) -> Option<usize> {
+    ctx.with_plugin(|p: &mut Plugin| {
+        let act = p.act.as_ref()?;
+        let (leg, _) = act.legs.get(act.leg)?;
+        let (Leg::Glide(i) | Leg::Click(i) | Leg::Trace(i)) = leg else { return None };
+        Some(*i + usize::from(act.skip_button))
+    })
+    .flatten()
+}
+
 /// The app clicked at `at` for the pointer, which stands there: its ring shows now, with the click, not when the
 /// pointer's own press comes (once a menu it closed is gone).
 pub fn clicked(ctx: &Context, at: Pos2) {
@@ -1454,7 +1466,11 @@ impl Plugin {
         }
         // A button it clicks lights up and stays lit a moment; once the click closed its menu the pointer still stands
         // there, but what shows there now is not lit
-        if let Some((Leg::Click(_), Place { button: Some(button), .. })) = place
+        // It lights as soon as the pointer stands on it: an app that holds the pointer there before its click (a menu's
+        // pick) shows the pick lit while it waits
+        let on = |button: &Rect| self.pos.is_some_and(|at| button.contains(at));
+        if let Some((Leg::Click(_) | Leg::Glide(_), Place { button: Some(button), .. })) = place
+            && (matches!(place, Some((Leg::Click(_), _))) || on(button))
             && still_shown(&WindowHost::of(ctx), *button)
         {
             self.lit = Some((*button, now + LIT));
