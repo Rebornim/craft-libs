@@ -16,7 +16,7 @@ use crate::style::{ComponentStyle, Flags, IconLook, PopupLook, StyleColor, Style
 use craft_behavior::{ColumnKey, Flow, IconId, Insets, Metrics, NavMove, PartKey, Proposal, Sense};
 use craft_keymap::mnemonic;
 use craft_theme::{Contrast, MenuTint, Rgba, States};
-use egui::{Context, Id, Rect, Response, Vec2, pos2};
+use egui::{Context, CornerRadius, Id, Rect, Response, Vec2, pos2};
 use std::borrow::Cow;
 
 use super::level::{MenuLevel, ValueMark};
@@ -222,7 +222,7 @@ pub struct MenuItemStyle {
     /// How far a row's icon and mark reach past their slot on each side, in points.
     icon_bleed: f32,
     /// The edge of a row's swatch under [`PopupLook::Tool`]; `None` draws it in the row's ink.
-    swatch_edge: Option<StyleColor>,
+    swatch_edge: Option<(StyleColor, CornerRadius)>,
     /// How far a submenu's arrow reaches past its slot on each side, in points.
     arrow_bleed: f32,
 }
@@ -855,7 +855,7 @@ impl Component for MenuItem<'_> {
             shortcut_in_label_type: cx.env::<MenuShortcutType>() == MenuShortcutType::Label,
             heading_scale: if tool { TOOL_HEADING_SCALE } else { 1.0 },
             icon_bleed: if tool { TOOL_ICON_BLEED } else { 0.0 },
-            swatch_edge: tool.then(|| cx.color(cx.tokens.color.line.control_edge)),
+            swatch_edge: tool.then(|| (cx.color(cx.tokens.color.line.control_edge), UiTokens::corner(cx.tokens.space.gap.tight))),
             arrow_bleed: if cx.env::<PopupLook>() == PopupLook::Card { CARD_ARROW_BLEED } else { 0.0 },
         }
     }
@@ -1087,10 +1087,9 @@ impl Component for MenuItem<'_> {
             let icon = if icon.color.is_some() { icon } else { icon.color(ink) };
             match (&cx.style.swatch_edge, &icon.source) {
                 // A tool menu's swatch keeps the slot's own size, inside the popup's hairline rather than the row's ink.
-                (Some(edge), IconSource::Swatch(Some(color))) => {
-                    let corners = UiTokens::corner(cx.env.tokens.space.gap.tight);
-                    draw.swatch_well(centred(slot), corners, WellFill::Color(*color));
-                    draw.stroke(&PaintShape::Rect(centred(slot), corners), StrokeWidth::Thin, *edge);
+                (Some((edge, corners)), IconSource::Swatch(Some(color))) => {
+                    draw.swatch_well(centred(slot), *corners, WellFill::Color(*color));
+                    draw.stroke(&PaintShape::Rect(centred(slot), *corners), StrokeWidth::Thin, *edge);
                 }
                 _ => draw.icon(centred(slot).expand(cx.style.icon_bleed), &icon),
             }
