@@ -102,6 +102,7 @@ impl Component for ListRow<'_> {
         // A side menu's row names its place in the large body role, as the menu's buttons do.
         let role = key.role.unwrap_or(match () {
             _ if key.strong => TypeRole::BodyStrong,
+            _ if form == RowForm::Option && cx.env::<super::style::PopupRows>() == super::style::PopupRows::Large => TypeRole::BodyLarge,
             _ if cx.env::<ControlPlace>() == ControlPlace::SideMenu && !key.sub_row => TypeRole::BodyLarge,
             _ => TypeRole::Body,
         });

@@ -142,7 +142,10 @@ impl Component for TitleFace {
             surface,
             metrics: Metrics::new().padding(craft_behavior::Insets::horizontal(pad)).min_size(Vec2::new(0.0, height)).gap(control.gap),
             focus: cx.focus_look(),
-            text: TextLook::new(TypeRole::Label, ink.clone()),
+            text: TextLook::new(
+                if cx.env::<crate::list::PopupRows>() == crate::list::PopupRows::Large { TypeRole::BodyLarge } else { TypeRole::Label },
+                ink.clone(),
+            ),
             icon: IconLook::new(control.icon, ink),
             face: FaceLook::of(cx),
         }

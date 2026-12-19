@@ -757,7 +757,10 @@ impl Component for MenuItem<'_> {
         MenuItemStyle {
             surface,
             metrics: row_metrics(cx, key.compact),
-            text: TextLook::new(TypeRole::Body, ink(normal)),
+            text: TextLook::new(
+                if cx.env::<crate::list::PopupRows>() == crate::list::PopupRows::Large { TypeRole::BodyLarge } else { TypeRole::Body },
+                ink(normal),
+            ),
             icon: IconLook::new(control.icon, ink(normal)),
             detail: TextLook::new(TypeRole::Caption, ink(muted)),
             shortcut_gap: tokens.space.gap.section,

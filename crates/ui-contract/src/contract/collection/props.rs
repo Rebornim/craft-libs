@@ -220,6 +220,8 @@ pub enum RowHeight {
     /// one (a list of sections, a history's steps): `size.row.tree` at the collection's medium size,
     /// which is `size.row.item` unless the app sets it; a small collection's rows stand a small control high.
     Tree,
+    /// A row of an open popup list that stands a menu row high: `size.row.menu`.
+    Menu,
 }
 
 impl RowHeight {
@@ -229,6 +231,7 @@ impl RowHeight {
             RowHeight::Control => cx.item_row_height(),
             RowHeight::Text => cx.tokens.size.row.text,
             RowHeight::Tree => cx.tree_row_height(),
+            RowHeight::Menu => cx.menu_row_height(),
         }
     }
 }

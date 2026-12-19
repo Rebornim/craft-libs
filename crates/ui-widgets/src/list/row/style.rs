@@ -101,6 +101,18 @@ pub enum CommandHighlight {
     Hover,
 }
 
+/// How large the rows of menus and popup lists read. An app sets it once at its root (`RootEnv::values`).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, crate::runtime::env::EnvValue, crate::contract::MemoProps)]
+#[env(style)]
+#[non_exhaustive]
+pub enum PopupRows {
+    /// The body type; a popup list's row is an item row high.
+    #[default]
+    Regular,
+    /// The large body type, and a popup list's row is a menu row high, as the menus' rows are.
+    Large,
+}
+
 /// The fill of a hovered and of a highlighted (`ListRow::highlight`) row, as the host tints it. A host sets it on the
 /// scope of its list (`with_env`); the default `None` keeps the theme's hover token (`state.hover`) everywhere.
 #[derive(Clone, Copy, Debug, Default, PartialEq, crate::runtime::env::EnvValue, crate::contract::MemoProps)]

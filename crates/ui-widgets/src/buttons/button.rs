@@ -260,6 +260,11 @@ pub struct Button<'a> {
     #[style_key]
     #[prop(flag)]
     tight: bool,
+    /// Disabled, the face keeps its enabled look: the button belongs to something read-only that says so itself. It
+    /// still reads as disabled to a screen reader and takes no press.
+    #[style_key]
+    #[prop(flag)]
+    read_only_look: bool,
     /// The button holds the pointer while it is held (a pad that moves something as it is dragged): the pointer is
     /// hidden, a drag past the window edge keeps reporting motion (`ButtonOutput::drag_delta`), the wheel turned during
     /// the press reaches the button (`ButtonOutput::wheel`), and the pointer comes back where the press began.
@@ -296,6 +301,7 @@ impl<'a> Button<'a> {
             ink: TextInk::Normal,
             frame: super::ButtonFrame::Face,
             tight: false,
+            read_only_look: false,
             holds_pointer: false,
             default_ring: super::DefaultRing::WhileFocused,
         }
@@ -426,6 +432,14 @@ impl Component for Button<'_> {
             style.surface = face::on_surface(cx, &off, &on);
             style.icon.color = style.icon.color.on(on.text.off);
             style.text.color = style.text.color.on(on.text.off);
+        }
+        if key.read_only_look {
+            style.surface.fill.off.disabled = style.surface.fill.off.rest;
+            if let Some(edge) = &mut style.surface.border {
+                edge.off.disabled = edge.off.rest;
+            }
+            style.text.color.off.disabled = style.text.color.off.rest;
+            style.icon.color.off.disabled = style.icon.color.off.rest;
         }
         if key.arrangement == Arrangement::Stacked {
             let parts = face::arranged_look(cx, key.arrangement);

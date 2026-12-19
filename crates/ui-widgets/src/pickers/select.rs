@@ -739,6 +739,11 @@ impl<T: Value + 'static> Component for Select<'_, T> {
             let options = List::options(name.clone()).id(list).empty(words.no_matches.clone()).selection(Bind::given(selection)).lead_on_open(lead);
             // Under command rows as wide as the list's widest row, each option spans the list too, its pick filling
             // the row (a workspace menu's longest command is wider than its names).
+            let options = if cx.env.get::<crate::list::PopupRows>() == crate::list::PopupRows::Large {
+                options.row_height(crate::contract::RowHeight::Menu)
+            } else {
+                options
+            };
             let options = if list_actions.is_some() { options.sizing(Sizing::FillWidth) } else { options };
             // The wheel steps over the entries the search query leaves shown, so each notch reaches a row to lead with.
             let wheeled = notches.and_then(|notches| {
