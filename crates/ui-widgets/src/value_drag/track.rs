@@ -4,7 +4,7 @@
 use crate::contract::{PaintUi, Show};
 use crate::primitives::{Draw, PaintShape, StrokeWidth, TextRun};
 use crate::runtime::env::Label;
-use crate::style::{StyleColor, StyleCx, SurfaceEdge, SurfaceKind, SurfaceStyle, TextLook, TrackLook, TypeRole, UiTokens};
+use crate::style::{StyleColor, StyleCx, SurfaceEdge, SurfaceKind, SurfaceStyle, TextLook, TrackFill, TrackLook, TypeRole, UiTokens};
 use craft_behavior::intent::{MoveMods, NavMove};
 use craft_behavior::nav::{LARGE_STEPS, STEP_SHARE, StepResult, ValueAxes, ValueSteps, snap_to_step, step_value};
 use craft_behavior::{Axis, Flow, PartKey, PartRef, PressPhase, PressState, ValueDrag, Wheel, wheel_step};
@@ -89,7 +89,7 @@ pub(crate) fn fine(cx: &StyleCx<'_>) -> TrackLook {
     let colors = &cx.tokens.color;
     let mut look = cx.track();
     look.thickness = (look.thickness - cx.tokens.stroke.thin).max(cx.tokens.stroke.thin);
-    if cx.env::<crate::style::TrackFill>() == crate::style::TrackFill::Accent {
+    if cx.env::<TrackFill>() == TrackFill::Accent {
         let (accent, panel) = (cx.color(colors.accent.indicator), cx.color(colors.surface.panel));
         let faded = cx.color(Rgba::from(craft_theme::Mix::mix(accent.egui(), panel.egui(), 0.5)));
         look.filled = Stateful::new(accent).off(States::new(accent, accent, accent, faded));

@@ -12,6 +12,10 @@ Opt-in looks for a property sheet. Every default stays as it was.
   panel with its chevron at the end edge, two headings in capitals and a plain one. `BandFill::Deep` paints the band.
 - `DisclosureLook::Chevron` draws a `Disclosure` as a dropdown's arrow. `Disclosure::part` splits it into its button and
   its arrow, for a header that shows them apart.
+- `KnobLook::Ring` draws a slider's knob as a hollow ring on a finer track.
+- `NumberLook::{PlainFlush, PlainStrong}` end a value at the row's very end, the second in the emphasised body text, and
+  let an inline `SliderField` shrink, so its label stays beside it. `StackedSliderLook::Close` brings a stacked field's
+  slider up to its caption.
 
 ### craft-audio: check a WAV file from its header alone
 

@@ -5,7 +5,7 @@ use std::{cell::Cell, rc::Rc};
 
 use craft_ui::contract::{Bind, Props as _, Role, Show as _, ShowContainer as _, TooltipSpec};
 use craft_ui::display::Text;
-use craft_ui::form::{AfterSlider, Field, ReadoutHeight, SliderField, SliderFieldLayout};
+use craft_ui::form::{AfterSlider, Field, FieldGroup, ReadoutHeight, SliderField, SliderFieldLayout};
 use craft_ui::layout_components::Row;
 use craft_ui::runtime::env::{Direction, RootEnv};
 use craft_ui::testing::focus::AccessActionKind;
@@ -867,4 +867,53 @@ fn a_child_field_steps_in_and_keeps_the_control_column() {
     let boxes: Vec<_> = fixture.by_role(Role::CHECK_BOX).into_iter().map(|check| check.rect.left()).collect();
     assert_eq!(boxes.len(), 2, "both check boxes");
     assert!(boxes[1] > boxes[0] + 0.5, "the child's check box steps in with its label: {boxes:?}");
+}
+
+/// Where the label "Stroke opacity", the slider and the value's text of an inline slider field stand in a narrow room
+fn narrow_row(look: craft_ui::text::NumberLook) -> (egui::Rect, egui::Rect, egui::Rect, egui::Rect) {
+    const NARROW: egui::Vec2 = egui::vec2(210.0, 120.0);
+    let mut fixture = Fixture::new(|ui| {
+        let mut value = 60.0;
+        Field::new("Stroke opacity")
+            .show(ui, |ui, _| SliderField::new("", Bind::bound(&mut value), 0.0..=100.0).layout(SliderFieldLayout::Inline).show(ui));
+    });
+    fixture.root_value(look).room(NARROW).settle();
+    let text = |start: &str| fixture.texts().iter().find(|run| run.text.starts_with(start)).map(|run| run.rect).expect("the text is painted");
+    let part = |role| fixture.by_role(role).first().expect("the part is shown").rect;
+    (text("Stroke"), part(Role::SLIDER), text("60"), part(Role::SPIN_BUTTON))
+}
+
+/// In a room where the default look drops the slider under its label, a flush value keeps the row on one line, and its
+/// last figure stands nearer the row's end
+#[trial]
+fn a_flush_value_keeps_its_slider_beside_the_label_in_a_narrow_row() {
+    use craft_ui::text::NumberLook;
+    let beside = |label: egui::Rect, slider: egui::Rect| slider.y_range().contains(label.center().y);
+    let (label, slider, text, field) = narrow_row(NumberLook::Plain);
+    assert!(!beside(label, slider), "the room is narrow enough to stack the default row: {label:?} {slider:?}");
+    let padded = field.right() - text.right();
+
+    for look in [NumberLook::PlainFlush, NumberLook::PlainStrong] {
+        let (label, slider, text, field) = narrow_row(look);
+        assert!(beside(label, slider), "{look:?} keeps the slider {slider:?} beside its label {label:?}");
+        assert!(slider.width() > 0.0 && slider.right() <= field.left(), "{look:?}: the slider {slider:?} ends before the value {field:?}");
+        assert!(field.right() - text.right() < padded, "{look:?}: the value ends at the row's end");
+    }
+}
+
+/// In a field group the sliders beside flush values end at one place, whatever the widths of their own values
+#[trial]
+fn the_sliders_of_a_group_end_together_beside_flush_values() {
+    let mut fixture = Fixture::new(|ui| {
+        FieldGroup::new("Size").show(ui, |ui, _| {
+            for (label, most) in [("Spacing", 9.0), ("Size", 10_000.0)] {
+                Field::new(label).show(ui, |ui, _| SliderField::new("", Bind::given(5.0), 0.0..=most).layout(SliderFieldLayout::Inline).show(ui));
+            }
+        });
+    });
+    fixture.root_value(craft_ui::text::NumberLook::PlainStrong).room(egui::vec2(300.0, 160.0)).settle();
+
+    let ends: Vec<f32> = fixture.by_role(Role::SLIDER).iter().map(|slider| slider.rect.right()).collect();
+    assert_eq!(ends.len(), 2, "both sliders are shown");
+    assert!((ends[0] - ends[1]).abs() < 0.5, "the sliders end together: {ends:?}");
 }
