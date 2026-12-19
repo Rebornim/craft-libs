@@ -70,9 +70,9 @@ impl Component for Checkbox<'_> {
             // In a ribbon, the look's row height (`RibbonLook::row`), so check boxes stand at its buttons' pitch.
             metrics: Metrics::new().min_size(Vec2::new(0.0, crate::buttons::row_height(cx, control.height))),
             focus: cx.focus_look(),
-            well: super::indicator(cx, cx.surface(SurfaceKind::Well).radius),
+            well: super::indicator(cx, cx.env::<super::ChoiceLook>().corners().unwrap_or_else(|| cx.surface(SurfaceKind::Well).radius)),
             mark: super::mark(cx),
-            side: control.icon,
+            side: cx.env::<super::ChoiceLook>().side(cx, control.icon),
         }
     }
 

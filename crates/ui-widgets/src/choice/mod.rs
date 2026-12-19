@@ -42,6 +42,33 @@ pub enum ChoiceLook {
     /// `text.normal`, so the mark alone tells the state; a switch's track lights in `text.normal` while on, under a knob
     /// of the panel's colour that is ringed while off: FilmCraft's.
     Well,
+    /// The mark alone as in [`Well`](ChoiceLook::Well), in a smaller box filled as a button is, with no edge: a property
+    /// sheet's check boxes and radio buttons.
+    Button,
+    /// A smaller box outlined in a quiet ink on a fill between the panel and the sunken surface, filled with that ink
+    /// while on under a mark of the sunken colour: the check boxes of a dialog's long list.
+    Outline,
+}
+
+impl ChoiceLook {
+    /// Whether the mark alone tells the state.
+    pub(crate) const fn bare(self) -> bool {
+        matches!(self, ChoiceLook::Well | ChoiceLook::Button)
+    }
+
+    /// The side of a check box or radio button in a control whose icon side is `icon`.
+    pub(crate) fn side(self, cx: &crate::style::StyleCx<'_>, icon: f32) -> f32 {
+        match self {
+            ChoiceLook::Button => icon - 2.0 * cx.tokens.stroke.thin,
+            ChoiceLook::Outline => icon - 3.0 * cx.tokens.stroke.thin,
+            ChoiceLook::Accent | ChoiceLook::Fill | ChoiceLook::Well => icon,
+        }
+    }
+
+    /// The corners of a check box, where the look sets its own.
+    pub(crate) fn corners(self) -> Option<egui::CornerRadius> {
+        (self == ChoiceLook::Outline).then(|| egui::CornerRadius::same(2))
+    }
 }
 
 /// The well of a check box, radio button or switch track with `radius` corners: the sunken surface, so a bevelled theme
@@ -49,9 +76,17 @@ pub enum ChoiceLook {
 /// the failure colour while the value is invalid, over a bevel too.
 fn indicator(cx: &crate::style::StyleCx<'_>, radius: egui::CornerRadius) -> crate::style::SurfaceLook {
     use crate::style::{Flags, SurfaceKind, SurfaceLook};
-    let well_only = cx.env::<ChoiceLook>() == ChoiceLook::Well;
+    let well_only = cx.env::<ChoiceLook>().bare();
     let fill = if well_only { well(cx) } else { well(cx).on(on_fill(cx).off) };
     // The bare well is edged as a field is, in a field's hairline; the outline beside an on fill is the standard line.
+    if cx.env::<ChoiceLook>() == ChoiceLook::Outline {
+        let line = on_fill(cx).when(Flags::INVALID, cx.tone(craft_theme::variant::Tone::Bad));
+        return SurfaceLook::new(fill)
+            .kind(SurfaceKind::Sunken)
+            .radius(radius)
+            .border(cx.kind_edge(SurfaceKind::Sunken, line), cx.tokens.stroke.thin)
+            .border_replaces_edge();
+    }
     let (line, width) = if well_only { (field_edge(cx), cx.tokens.stroke.thin) } else { (outline(cx).on(on_fill(cx).off), cx.tokens.stroke.medium) };
     let line = line.when(Flags::INVALID, cx.tone(craft_theme::variant::Tone::Bad));
     SurfaceLook::new(fill).kind(SurfaceKind::Sunken).radius(radius).border(cx.kind_edge(SurfaceKind::Sunken, line), width).border_replaces_edge()
@@ -93,6 +128,16 @@ fn quiet_mark(cx: &crate::style::StyleCx<'_>) -> craft_theme::Stateful<crate::st
 fn well(cx: &crate::style::StyleCx<'_>) -> craft_theme::Stateful<crate::style::StyleColor> {
     use craft_theme::{Stateful, States};
     let colors = &cx.tokens.color;
+    if cx.env::<ChoiceLook>() == ChoiceLook::Button {
+        let (button, hover) = (cx.color(colors.surface.control), cx.color(colors.state.hover));
+        let faint = cx.color(craft_theme::Rgba::from(craft_theme::Mix::mix(button.egui(), cx.color(colors.surface.panel).egui(), 0.5)));
+        return Stateful::new(button).off(States::new(button, hover, hover, faint));
+    }
+    if cx.env::<ChoiceLook>() == ChoiceLook::Outline {
+        let (sunken, panel) = (cx.color(colors.surface.sunken), cx.color(colors.surface.panel));
+        let between = cx.color(craft_theme::Rgba::from(craft_theme::Mix::mix(sunken.egui(), panel.egui(), 0.5)));
+        return Stateful::new(between).off(States::new(between, between, sunken, between));
+    }
     let (well, pressed, disabled) = (cx.color(colors.surface.sunken), cx.color(colors.state.pressed), cx.color(colors.state.disabled_fill));
     Stateful::new(well).off(States::new(well, well, pressed, disabled))
 }
@@ -103,8 +148,13 @@ fn on_fill(cx: &crate::style::StyleCx<'_>) -> craft_theme::Stateful<crate::style
     use craft_theme::{Stateful, States};
     let accent = &cx.tokens.color.accent;
     let (solid, pressed) = match cx.env::<ChoiceLook>() {
-        ChoiceLook::Accent | ChoiceLook::Well => (accent.indicator, accent.indicator_pressed),
+        ChoiceLook::Accent | ChoiceLook::Well | ChoiceLook::Button => (accent.indicator, accent.indicator_pressed),
         ChoiceLook::Fill => (accent.fill, accent.fill_pressed),
+        ChoiceLook::Outline => {
+            // The normal ink eased toward the panel: quieter than the label beside the box
+            let (ink, panel) = (cx.color(cx.tokens.color.text.normal), cx.color(cx.tokens.color.surface.panel));
+            (craft_theme::Rgba::from(craft_theme::Mix::mix(ink.egui(), panel.egui(), 0.4)), cx.tokens.color.text.normal)
+        }
     };
     let (solid, pressed, disabled) = (cx.color(solid), cx.color(pressed), cx.color(cx.tokens.color.text.disabled));
     Stateful::new(solid).off(States::new(solid, solid, pressed, disabled))
@@ -119,7 +169,8 @@ fn mark(cx: &crate::style::StyleCx<'_>) -> craft_theme::Stateful<crate::style::S
     let (mark, disabled) = match cx.env::<ChoiceLook>() {
         ChoiceLook::Accent => (colors.text.on_accent_indicator, colors.state.disabled_fill),
         ChoiceLook::Fill => (colors.text.on_accent_fill, colors.state.disabled_fill),
-        ChoiceLook::Well => (colors.text.normal, colors.text.disabled),
+        ChoiceLook::Outline => (colors.surface.sunken, colors.state.disabled_fill),
+        ChoiceLook::Well | ChoiceLook::Button => (colors.text.normal, colors.text.disabled),
     };
     let (mark, disabled) = (cx.color(mark), cx.color(disabled));
     Stateful::new(mark).off(States::new(mark, mark, mark, disabled))
@@ -130,6 +181,10 @@ fn mark(cx: &crate::style::StyleCx<'_>) -> craft_theme::Stateful<crate::style::S
 fn field_edge(cx: &crate::style::StyleCx<'_>) -> craft_theme::Stateful<crate::style::StyleColor> {
     use craft_theme::{Stateful, States};
     let colors = &cx.tokens.color;
+    if cx.env::<ChoiceLook>() == ChoiceLook::Button {
+        let (rest, lit) = (cx.color(colors.surface.control), cx.color(colors.line.control_edge));
+        return Stateful::new(rest).off(States::new(rest, lit, lit, cx.color(craft_theme::Rgba::TRANSPARENT)));
+    }
     let (rest, lit, disabled) = (cx.color(colors.line.control_edge), cx.color(colors.text.muted), cx.color(colors.line.divider));
     Stateful::new(rest).off(States::new(rest, lit, lit, disabled))
 }

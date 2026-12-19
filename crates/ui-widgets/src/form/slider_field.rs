@@ -84,10 +84,26 @@ pub struct SliderFieldStyle {
     metrics: Metrics,
     /// The gap between the number field and the slider on one line.
     inline_gap: f32,
+    /// The most height the slider under its caption takes, where the look limits it.
+    under: Option<f32>,
     /// The height of the caption line.
     row: f32,
     /// The width of a stacked row with no more room offered: the same for every row, so a column of rows lines up.
     width: f32,
+    /// The least width an inline slider asks for beside a flush value, so a narrow row keeps its label beside it.
+    least: Option<f32>,
+}
+
+/// How near a stacked [`SliderField`]'s slider stands to its caption. An app sets it for the panels that want it.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, crate::runtime::env::EnvValue, crate::contract::MemoProps)]
+#[env(style)]
+#[non_exhaustive]
+pub enum StackedSliderLook {
+    /// The slider takes a control's height under the caption.
+    #[default]
+    Regular,
+    /// The slider takes little more than its knob's height: a settings popup's rows.
+    Close,
 }
 
 /// A caption and number field over a full-width slider, on one value. A drag on the slider, a step key, typing in the field or a
@@ -743,8 +759,10 @@ impl Component for SliderField<'_> {
         SliderFieldStyle {
             metrics: Metrics::new().gap(control.gap),
             inline_gap: cx.tokens.space.gap.section,
+            under: (cx.env::<StackedSliderLook>() == StackedSliderLook::Close).then_some(cx.tokens.size.icon.sm + cx.tokens.space.gap.tight),
             row: control.height,
             width: control.field,
+            least: cx.env::<crate::text::NumberLook>().flush().then_some(cx.tokens.size.length.short / 2.0),
         }
     }
 
@@ -775,6 +793,10 @@ impl Component for SliderField<'_> {
         // The field is measured at its ideal under any proposal (a label after the control measures it at its least),
         // so every measure records the size `paint` gives it.
         self.field_size = field;
+        let slider = match self.layout {
+            SliderFieldLayout::Inline => Vec2::new(cx.style.least.map_or(slider.x, |least| slider.x.min(least)), slider.y),
+            SliderFieldLayout::Stacked => Vec2::new(slider.x, cx.style.under.map_or(slider.y, |under| slider.y.min(under))),
+        };
         match self.layout {
             SliderFieldLayout::Inline => Vec2::new(slider.x + cx.style.inline_gap + field.x, slider.y.max(field.y)),
             SliderFieldLayout::Stacked => Vec2::new(slider.x.max(cx.style.width), cx.style.row.max(field.y) + cx.gap() + slider.y),
