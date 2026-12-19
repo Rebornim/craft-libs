@@ -4,7 +4,7 @@
 use crate::contract::{PaintUi, Show};
 use crate::primitives::{Draw, PaintShape, StrokeWidth, TextRun};
 use crate::runtime::env::Label;
-use crate::style::{StyleColor, StyleCx, SurfaceEdge, SurfaceKind, SurfaceStyle, TextLook, TrackLook, TypeRole, UiTokens};
+use crate::style::{StyleColor, StyleCx, SurfaceEdge, SurfaceKind, SurfaceStyle, TextLook, TrackFill, TrackLook, TypeRole, UiTokens};
 use craft_behavior::intent::{MoveMods, NavMove};
 use craft_behavior::nav::{LARGE_STEPS, STEP_SHARE, StepResult, ValueAxes, ValueSteps, snap_to_step, step_value};
 use craft_behavior::{Axis, Flow, PartKey, PartRef, PressPhase, PressState, ValueDrag, Wheel, wheel_step};
@@ -83,16 +83,19 @@ pub(crate) fn ring(cx: &StyleCx<'_>) -> Stateful<SurfaceStyle> {
     Stateful::new(rest).off(States::new(rest, lit, lit, disabled))
 }
 
-/// The track under a hollow knob: a hairline finer than the standard groove, its fill faded toward the panel while
-/// disabled rather than grey.
+/// The track under a hollow knob: a hairline finer than the standard groove. Disabled, the groove fades halfway into the
+/// panel and an accent fill halfway into that groove, so it keeps its hue rather than turning grey.
 pub(crate) fn fine(cx: &StyleCx<'_>) -> TrackLook {
-    let colors = &cx.tokens.color;
+    let halfway = |from: StyleColor, to: StyleColor| cx.color(Rgba::from(craft_theme::Mix::mix(from.egui(), to.egui(), 0.5)));
+    let fading = |rest: StyleColor, off: StyleColor| Stateful::new(rest).off(States::new(rest, rest, rest, off));
     let mut look = cx.track();
     look.thickness = (look.thickness - cx.tokens.stroke.thin).max(cx.tokens.stroke.thin);
-    if cx.env::<crate::style::TrackFill>() == crate::style::TrackFill::Accent {
-        let (accent, panel) = (cx.color(colors.accent.indicator), cx.color(colors.surface.panel));
-        let faded = cx.color(Rgba::from(craft_theme::Mix::mix(accent.egui(), panel.egui(), 0.5)));
-        look.filled = Stateful::new(accent).off(States::new(accent, accent, accent, faded));
+    let groove = look.unfilled.off.rest;
+    let faded = halfway(groove, cx.color(cx.tokens.color.surface.panel));
+    look.unfilled = fading(groove, faded);
+    if cx.env::<TrackFill>() == TrackFill::Accent {
+        let accent = cx.color(cx.tokens.color.accent.indicator);
+        look.filled = fading(accent, halfway(accent, faded));
     }
     look
 }
