@@ -1,6 +1,6 @@
 //! `Surface`: the pure shapes of a surface kind.
 
-use crate::style::{Corners, SurfaceEdge, SurfaceKind, SurfaceStyle, UiTokens, ring_width};
+use crate::style::{Corners, SurfaceEdge, SurfaceStyle, ring_width};
 use craft_i18n::Direction;
 use egui::emath::GuiRounding as _;
 use egui::epaint::{Mesh, RectShape};
