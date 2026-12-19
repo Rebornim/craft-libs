@@ -28,7 +28,7 @@ pub(crate) mod stories;
 
 use super::search::{HelpEntry, MAX_RESULTS, SearchIndex, SearchWords, Synonyms, rank};
 use super::words::MenuWords;
-use super::{Menu, MenuItem, MenuStep};
+use super::{Menu, MenuItem, MenuRows, MenuStep};
 use crate::buttons::face::{self, FaceLook, FaceSpec};
 use crate::contract::{
     Access, Bind, Common, Component, Cx, Focus as _, MeasureCx, MenuKey, Name, NoValue, Outcome, OverlayUi, Overlays as _, Pad, PaintUi, PartsCx,
@@ -142,7 +142,13 @@ impl Component for TitleFace {
             surface,
             metrics: Metrics::new().padding(craft_behavior::Insets::horizontal(pad)).min_size(Vec2::new(0.0, height)).gap(control.gap),
             focus: cx.focus_look(),
-            text: TextLook::new(TypeRole::Label, ink.clone()),
+            text: TextLook::new(
+                match cx.env::<MenuRows>() {
+                    MenuRows::Large => TypeRole::BodyLarge,
+                    MenuRows::Theme | MenuRows::Item => TypeRole::Label,
+                },
+                ink.clone(),
+            ),
             icon: IconLook::new(control.icon, ink),
             face: FaceLook::of(cx),
         }

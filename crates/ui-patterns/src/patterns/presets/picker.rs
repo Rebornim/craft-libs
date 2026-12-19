@@ -34,7 +34,7 @@ use crate::runtime::focus::Initial;
 use crate::runtime::memory::StageAccess;
 use crate::runtime::overlay::CloseReason;
 use crate::style::{ComponentStyle, FocusLook, StyleCx, SurfaceLook, UiTokens};
-use crate::tile_grid::{CaptionPlace, TileZoom};
+use crate::tile_grid::{CaptionPlace, GroupHeads, TileZoom};
 use craft_behavior::overlay::{Align, MinWidth, Side};
 use craft_behavior::{
     EditEvent, EditEvents, HitLevel, HitPriority, IconId, Intent, Metrics, Mixed, NumberCodec, PartKey, PressPhase, Selection, Sense, Value,
@@ -318,6 +318,12 @@ pub struct PresetPicker<'a, K: Value + Eq + Hash + MemoProps + 'static> {
     /// The most rows the popover's browser shows before it scrolls.
     #[prop]
     max_rows: Option<u16>,
+    /// How the popover's browser sets its groups apart.
+    #[prop]
+    group_heads: GroupHeads,
+    /// The popover opens above its field while it has room there, and below it without.
+    #[prop]
+    opens_up: bool,
     /// Whether the popover scrolls the current preset into view as it opens (on by default); off, it opens at the
     /// top of the presets, for a value that is a default the user rarely comes back to.
     #[prop]
@@ -415,6 +421,8 @@ impl<'a, K: Value + Eq + Hash + MemoProps + 'static> PresetPicker<'a, K> {
             resizable: self.resizable.clone(),
             caption_place: self.caption_place,
             max_rows: self.max_rows,
+            group_heads: self.group_heads,
+            opens_up: self.opens_up,
             reveal_current: self.reveal_current,
             opened: self.opened.as_mut().map(|open| open.reborrowed()),
             at: self.at,
@@ -482,6 +490,8 @@ impl<'a, K: Value + Eq + Hash + MemoProps + 'static> PresetPicker<'a, K> {
             resizable: None,
             caption_place: None,
             max_rows: None,
+            group_heads: GroupHeads::Titled,
+            opens_up: false,
             reveal_current: true,
             opened: None,
             at: None,
@@ -550,6 +560,8 @@ impl<'a, K: Value + Eq + Hash + MemoProps + 'static> PresetPicker<'a, K> {
             resizable,
             caption_place,
             max_rows,
+            group_heads,
+            opens_up,
             reveal_current,
             mut opened,
             at,
@@ -650,6 +662,7 @@ impl<'a, K: Value + Eq + Hash + MemoProps + 'static> PresetPicker<'a, K> {
                         (Some(size), Place::Anchored { anchor, .. }) => {
                             overlay.place(Place::anchored(anchor, Side::Below, Align::Center)).opening_size(size)
                         }
+                        (None, Place::Anchored { anchor, .. }) if opens_up => overlay.place(Place::anchored(anchor, Side::Above, Align::Start)),
                         _ => overlay,
                     };
                     match floor {
@@ -723,6 +736,7 @@ impl<'a, K: Value + Eq + Hash + MemoProps + 'static> PresetPicker<'a, K> {
                 if let Some(rows) = max_rows {
                     browser = browser.max_rows(rows);
                 }
+                browser = browser.group_heads(group_heads);
                 browser.show(ui)
             };
             let popover = popover.collection_body().initial_focus(Initial::Default).close_on_enter(close_on_enter);

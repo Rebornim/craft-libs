@@ -255,6 +255,10 @@ impl Component for IconButton<'_> {
         } else {
             (face.surface, face.glyph)
         };
+        // An open menu's button counts as pressed.
+        if cx.env::<super::ActiveLook>() == super::ActiveLook::Sunken {
+            surface.fill.off.pressed = cx.color(cx.tokens.color.surface.sunken);
+        }
         let marker = MarkerStyle::of(cx);
         // On a side menu's brand surface the glyph reads in the menu's ink and its bands lie over the brand colour, as a
         // `Button` row's do.

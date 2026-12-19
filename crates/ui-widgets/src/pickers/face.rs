@@ -1,6 +1,7 @@
 //! `SelectFace`: the closed box of a dropdown picker, the text and a trailing chevron.
 
 use crate::contract::{Common, Component, Cx, MeasureCx, PaintUi, Pointer as _, PopupHandle, Props as _, Role, Styled as _};
+use crate::controls::disclosure::DropdownArrow;
 use crate::list::{RowThumb, ThumbAspect, ThumbPaint, ThumbSize};
 use crate::primitives::{ContentPainterCx, IconSpec, Span, TextRun};
 use crate::runtime::env::Label;
@@ -108,6 +109,12 @@ pub struct SelectFace<'a> {
     #[style_key]
     #[prop]
     role: TypeRole,
+    /// The text and the arrow read in the muted ink.
+    #[style_key]
+    #[prop]
+    quiet_ink: bool,
+    /// The arrow in place of the scope's.
+    arrow: Option<DropdownArrow>,
 }
 
 impl<'a> SelectFace<'a> {
@@ -126,6 +133,8 @@ impl<'a> SelectFace<'a> {
             detail: None,
             thumb_size: None,
             role: TypeRole::Body,
+            quiet_ink: false,
+            arrow: None,
         }
         .label(text)
     }
@@ -135,6 +144,13 @@ impl<'a> SelectFace<'a> {
     #[must_use]
     pub fn thumb(mut self, aspect: ThumbAspect, paint: impl FnOnce(&ContentPainterCx, Rect) + 'a) -> Self {
         self.thumb = Some((aspect, Box::new(paint)));
+        self
+    }
+
+    /// Shows `arrow` in place of the scope's.
+    #[must_use]
+    pub(crate) fn arrow(mut self, arrow: Option<DropdownArrow>) -> Self {
+        self.arrow = arrow;
         self
     }
 
@@ -185,10 +201,10 @@ impl<'a> SelectFace<'a> {
     }
 
     /// The trailing glyph: the mark, else the chevron.
-    fn chevron(&self, arrow: crate::controls::disclosure::DropdownArrow) -> Adornment {
+    fn chevron(&self, arrow: DropdownArrow) -> Adornment {
         match &self.mark {
             Some(mark) => Adornment::glyph(mark.clone()),
-            None => Adornment::glyph(crate::controls::disclosure::DisclosureGlyph::dropdown_of(arrow)),
+            None => Adornment::glyph(crate::controls::disclosure::DisclosureGlyph::dropdown_of(self.arrow.unwrap_or(arrow))),
         }
     }
 }
@@ -224,6 +240,7 @@ impl Component for SelectFace<'_> {
         let off = cx.color(cx.tokens.color.text.disabled);
         let (ink, muted) = (cx.ink(Ink::OnPanel), cx.color(cx.tokens.color.text.faint));
         let caption = cx.color(cx.tokens.color.text.muted);
+        let ink = if key.quiet_ink { muted } else { ink };
         let ink = Stateful::new(ink).off(States::new(ink, ink, ink, off));
         SelectFaceStyle {
             metrics,

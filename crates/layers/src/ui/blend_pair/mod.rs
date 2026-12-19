@@ -81,6 +81,8 @@ pub struct BlendPair {
     off: bool,
     /// The open mode list shows every mode the screen has room for.
     every_mode: bool,
+    /// The open mode list slides over its field where neither side holds it.
+    over_field: bool,
     /// Names the controls after `owner`, what the pair belongs to.
     #[prop(must_use, into, name = "name")]
     owner: Option<String>,
@@ -123,6 +125,7 @@ impl BlendPair {
             arrangement: BlendArrangement::default(),
             off: false,
             every_mode: false,
+            over_field: false,
             owner: None,
             sizes: [Vec2::ZERO; 2],
             least: [0.0; 2],
@@ -146,6 +149,14 @@ impl BlendPair {
         self
     }
 
+    /// Lets a mode list too tall for the room above and below the field slide over it, so with
+    /// [`lists_every_option`](Self::lists_every_option) a long list uses the window's whole height.
+    #[must_use]
+    pub fn list_over_field(mut self) -> Self {
+        self.over_field = true;
+        self
+    }
+
     /// The names of the select and the field, and the reason both give while off.
     fn names(&self, words: &BlendPairWords, plain: &BlendRowsWords) -> (Label, Label, Label) {
         let (blend, opacity): (Label, Label) = match self.owner.as_deref() {
@@ -166,6 +177,7 @@ impl BlendPair {
         };
         let select = Select::new(name.clone(), Bind::given(self.mode.clone()), &self.modes).look(look).sizing(sizing).enabled(!self.off);
         let select = if self.every_mode { select.lists_every_option() } else { select };
+        let select = if self.over_field { select.list_over_field() } else { select };
         if self.off { select.tooltip(tip.disabled_text(reason.clone())).description(reason.as_str()) } else { select.tooltip(tip) }
     }
 

@@ -155,7 +155,13 @@ pub enum ChosenOption {
     /// `accent.fill` with `text.on_accent_fill`, apart from a list's selected rows, and no mark column: the fill alone
     /// marks the chosen row. FilmCraft's.
     Accent,
+    /// A quiet tint of the accent over the popup with the row's own ink and no outline, and a check mark before the
+    /// chosen row's text. High contrast keeps the outline. TextureCraft's.
+    Tint,
 }
+
+/// How much of a [`ChosenOption::Tint`] fill is the accent, out of 255.
+const CHOSEN_TINT: u8 = 61;
 
 impl ChosenOption {
     /// The fill and the ink of a chosen option: a list's chosen row, a filled tab, the current row of a filled value
@@ -164,6 +170,10 @@ impl ChosenOption {
         match self {
             ChosenOption::Selected => (colors.state.selected, colors.text.on_selected),
             ChosenOption::Accent => (colors.accent.fill, colors.text.on_accent_fill),
+            ChosenOption::Tint => {
+                let [red, green, blue, _] = colors.accent.text.0;
+                (over(Rgba([red, green, blue, CHOSEN_TINT]), colors.surface.panel), colors.text.normal)
+            }
         }
     }
 }
@@ -263,6 +273,7 @@ pub(super) fn fill_of(cx: &StyleCx<'_>, key: FillKey) -> Stateful<StyleColor> {
             RuleFill::Selected => selected,
             RuleFill::SelectedHover => selected_hover,
             RuleFill::Accent => cx.tokens.color.accent.fill,
+            RuleFill::Chosen => chosen.fill_and_ink(&cx.tokens.color).0,
             RuleFill::Hover => hover,
         };
         fill = fill.when(rule.flags, c(rgba));
@@ -290,6 +301,8 @@ enum RuleFill {
     Selected,
     SelectedHover,
     Accent,
+    /// The fill of the app's chosen option ([`ChosenOption::fill_and_ink`]).
+    Chosen,
     /// The hover token itself: translucent, so it tints the surface under a row of a menu.
     Hover,
 }
@@ -331,6 +344,7 @@ fn flag_rules(form: RowForm, highlight: CommandHighlight, chosen: ChosenOption) 
             let chosen = match chosen {
                 ChosenOption::Selected => FlagRule { flags: Flags::SELECTED, fill: RuleFill::Selected, ink: RuleInk::OnSelected },
                 ChosenOption::Accent => FlagRule { flags: Flags::SELECTED, fill: RuleFill::Accent, ink: RuleInk::OnAccentFill },
+                ChosenOption::Tint => FlagRule { flags: Flags::SELECTED, fill: RuleFill::Chosen, ink: RuleInk::Base },
             };
             return vec![chosen, FlagRule { flags: Flags::LEAD, fill: RuleFill::Hover, ink: RuleInk::Base }];
         }

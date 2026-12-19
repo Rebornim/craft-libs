@@ -225,6 +225,42 @@ fn an_italic_caption_heading_is_still_a_caption_over_its_options() {
     assert!(roles.iter().any(|role| *role != TypeRole::Caption), "the options keep their own role: {roles:?}");
 }
 
+/// The colours the rows of the open list paint under the root value `chosen`, and the list's options' states.
+fn chosen_row_paint(chosen: craft_ui::list::ChosenOption) -> (Vec<egui::Color32>, Vec<egui::Color32>) {
+    let mut fixture = Fixture::story(&Story::new("select_list", select));
+    fixture.root_value(chosen);
+    fixture.settle();
+    let field = *fixture.by_role(Role::COMBO_BOX).first().expect("the select");
+    fixture.click(&field).settle();
+    let row = fixture.by_role(Role::LIST_BOX_OPTION).first().expect("the chosen row").rect;
+    let (mut fills, mut edges) = (Vec::new(), Vec::new());
+    for shape in fixture.frame_shapes() {
+        if let egui::Shape::Rect(rect) = shape
+            && (rect.rect.center() - row.center()).length() < 1.0
+            && (rect.rect.height() - row.height()).abs() < 2.0
+        {
+            if rect.fill.a() > 0 {
+                fills.push(rect.fill);
+            }
+            if rect.stroke.width > 0.0 && rect.stroke.color.a() > 0 {
+                edges.push(rect.stroke.color);
+            }
+        }
+    }
+    (fills, edges)
+}
+
+/// Under `ChosenOption::Tint` (TextureCraft's) the chosen row of an open list has a fill of its own and no outline; by
+/// default it has an outline.
+#[trial]
+fn a_tinted_chosen_option_has_a_fill_of_its_own_and_no_outline() {
+    let (fills, edges) = chosen_row_paint(craft_ui::list::ChosenOption::Selected);
+    assert!(!fills.is_empty() && !edges.is_empty(), "by default the chosen row has a fill and an outline: {fills:?} {edges:?}");
+    let (tinted, outlined) = chosen_row_paint(craft_ui::list::ChosenOption::Tint);
+    assert!(!tinted.is_empty() && tinted != fills, "the tint is a fill of its own: {tinted:?} against {fills:?}");
+    assert!(outlined.is_empty(), "the tinted row has no outline: {outlined:?}");
+}
+
 /// By default a group's heading in the open list is a list heading row, in no caption role.
 #[trial]
 fn a_heading_in_the_open_list_is_a_heading_row_by_default() {
@@ -767,6 +803,75 @@ fn a_select_that_lists_every_option_shows_more_than_the_standard_list() {
     let every = shown_options(true);
     assert!(capped < RATES.len(), "the standard list stops at its share of the window: {capped} shown");
     assert_eq!(every, RATES.len(), "every option shows: {every} of {}", RATES.len());
+}
+
+/// The open list of the thirteen rates, and its field, with the field in the middle of a window too low to hold the list
+/// on either side of it.
+fn centred_rates(over: bool) -> (egui::Rect, egui::Rect) {
+    let mut fixture = Fixture::new(move |ui| {
+        ui.add_space(200.0);
+        let entries: Vec<Entry<u8>> = RATES.iter().enumerate().map(|(at, rate)| Entry::new(at as u8, *rate)).collect();
+        let select = Select::new("Frame rate", Bind::given(0u8), &entries).lists_every_option();
+        let _ = if over { select.list_over_field().show(ui) } else { select.show(ui) };
+    });
+    fixture.window(Vec2::new(480.0, 420.0)).settle();
+    let field = *fixture.by_role(Role::COMBO_BOX).first().expect("the select");
+    fixture.click(&field).settle();
+    (fixture.by_role(Role::LIST_BOX).first().copied().expect("the open list").rect, field.rect)
+}
+
+/// A list too tall for either side of its field slides over the field with `list_over_field`, and is taller for it; by
+/// default it stays clear of the field.
+#[trial]
+fn a_list_over_its_field_uses_more_of_the_window() {
+    let (beside, field) = centred_rates(false);
+    assert!(!beside.shrink(1.0).intersects(field), "by default the list stays clear of its field: {beside:?} {field:?}");
+    let (over, _) = centred_rates(true);
+    assert!(over.height() > beside.height() + 1.0, "over the field the list is taller: {over:?} against {beside:?}");
+}
+
+/// The height of an option of the open list, as a menu's row or not, in an app whose menu rows are taller than its items.
+fn option_height(menu_rows: bool) -> f32 {
+    let mut fixture = Fixture::new(move |ui| {
+        let entries = [Entry::new(1u8, "One"), Entry::new(2u8, "Two")];
+        let select = Select::new("Pick", Bind::given(1u8), &entries);
+        let _ = if menu_rows { select.menu_rows().show(ui) } else { select.show(ui) };
+    });
+    let mut sizes = craft_theme::AppSizes::default();
+    sizes.all.insert("size.row.menu".to_owned(), craft_theme::SizeValue::Number(44.0));
+    let mut root = craft_ui::runtime::env::RootEnv::default();
+    root.sizes = Arc::new(sizes);
+    fixture.root(root).settle();
+    let field = *fixture.by_role(Role::COMBO_BOX).first().expect("the select");
+    fixture.click(&field).settle();
+    fixture.by_role(Role::LIST_BOX_OPTION).first().expect("an option").rect.height()
+}
+
+/// A select with `menu_rows` opens a list whose options stand as high as the app's menu rows; another select's options
+/// keep the height of a list item.
+#[trial]
+fn a_select_with_menu_rows_lists_its_options_a_menu_row_high() {
+    let (item, menu) = (option_height(false), option_height(true));
+    assert!(menu > item + 10.0, "a menu row is taller than an item: {menu} against {item}");
+}
+
+/// The width of the closed box under `look` for a short pick among longer entries.
+fn closed_width(look: craft_ui::pickers::SelectLook) -> f32 {
+    let mut fixture = Fixture::new(move |ui| {
+        let entries = [Entry::new(1u8, "One"), Entry::new(2u8, "A much longer entry than that")];
+        let _ = Select::new("Pick", Bind::given(1u8), &entries).look(look).show(ui);
+    });
+    fixture.room(Vec2::new(600.0, 400.0)).settle();
+    fixture.by_role(Role::COMBO_BOX).first().expect("the select").rect.width()
+}
+
+/// The plain text and the button looks fit the pick they show, where a field keeps its widest entry's width, and a
+/// button keeps a least width over plain text.
+#[trial]
+fn plain_text_and_button_selects_fit_their_pick() {
+    use craft_ui::pickers::SelectLook;
+    let (field, button, plain) = (closed_width(SelectLook::Field), closed_width(SelectLook::Button), closed_width(SelectLook::PlainText));
+    assert!(plain < button && button < field, "plain text {plain}, a button {button}, a field {field}");
 }
 
 /// The optional host-submit policy on an otherwise ordinary select, including a disabled first row.

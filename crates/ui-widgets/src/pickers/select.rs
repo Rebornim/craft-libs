@@ -17,6 +17,7 @@ use crate::contract::{
     MeasureCx, Name, Numeric, Overlay, OverlayUi, Overlays as _, PaintUi, PartsCx, Pointer as _, PopupHandle, PopupKind, Props as _, Role, Show as _,
     ShowCollection as _, ShowContainer as _, Sizing, WordSetCx as _, lead_position, step_stop, step_stops,
 };
+use crate::controls::disclosure::DropdownArrow;
 use crate::display::{Divider, Shade, Text};
 use crate::layout_components::Row;
 use crate::list::{List, ListRow, ThumbAspect};
@@ -91,6 +92,11 @@ pub enum SelectLook {
     /// focus shows the one focus ring. An app header's workspace switcher that reads as the workspace's name. Without a
     /// mark the chevron follows the text: a row's choice read as its short value (an effect row's blend mode).
     Mark,
+    /// The muted body text and the arrow on no box, as wide as the entry it shows: a value set in a list row.
+    PlainText,
+    /// A button's face filled with `surface.control`, as wide as the entry it shows and at least a short length and a
+    /// button: a view's own pickers over its picture.
+    Button,
 }
 
 impl SelectLook {
@@ -98,14 +104,21 @@ impl SelectLook {
     fn fits_pick(self) -> bool {
         match self {
             SelectLook::Field | SelectLook::Filled => false,
-            SelectLook::Quiet | SelectLook::Caption | SelectLook::Fitted | SelectLook::Mark => true,
+            SelectLook::Quiet | SelectLook::Caption | SelectLook::Fitted | SelectLook::Mark | SelectLook::PlainText | SelectLook::Button => true,
         }
+    }
+
+    /// The arrow a filled face carries whatever the scope's: the filled triangle.
+    fn arrow(self) -> Option<DropdownArrow> {
+        matches!(self, SelectLook::Button).then_some(DropdownArrow::Triangle)
     }
 
     /// The type role of the face's text.
     fn role(self) -> TypeRole {
         match self {
-            SelectLook::Field | SelectLook::Quiet | SelectLook::Filled | SelectLook::Fitted => TypeRole::Body,
+            SelectLook::Field | SelectLook::Quiet | SelectLook::Filled | SelectLook::Fitted | SelectLook::PlainText | SelectLook::Button => {
+                TypeRole::Body
+            }
             SelectLook::Caption | SelectLook::Mark => TypeRole::Caption,
         }
     }
@@ -217,6 +230,14 @@ pub struct Select<'a, T: Value + 'static> {
     /// Timebase, export Format and frame rate). Without it the list stops at the dropdown's share and scrolls.
     #[prop(flag)]
     lists_every_option: bool,
+    /// The options stand a menu row high in the large body type, as the rows of a menu under `menu::MenuRows::Large`
+    /// do: a list that opens from a view's or a window's own button and reads as its menu.
+    #[prop(flag)]
+    menu_rows: bool,
+    /// A list taller than the room above and below its field slides over the field in place of shrinking to the larger
+    /// side: with [`lists_every_option`](Select::lists_every_option) a long list uses the window's whole height.
+    #[prop(flag)]
+    list_over_field: bool,
     /// The open list is at least this wide, in points, within the screen; the field's width without it.
     #[prop(quantity = "width of the open list, in points")]
     list_width: Option<f32>,
@@ -327,6 +348,8 @@ impl<'a, T: Value + 'static> Select<'a, T> {
             no_matches: None,
             search_kept: None,
             lists_every_option: false,
+            menu_rows: false,
+            list_over_field: false,
             list_width: None,
             placeholder: None,
             unlisted_label: None,
@@ -385,7 +408,8 @@ impl<'a, T: Value + 'static> Select<'a, T> {
     /// The face of `text`, with the face icon's and the picture's room before it, or the picture alone, when the select
     /// has a picture.
     fn sized_face(&self, text: Label, picture: bool, fit: bool) -> SelectFace<'static> {
-        let face = self.marked(SelectFace::new(text).fit(fit).role(self.look.role()));
+        let face =
+            self.marked(SelectFace::new(text).fit(fit).role(self.look.role()).quiet_ink(self.look == SelectLook::PlainText).arrow(self.look.arrow()));
         let face = match self.face_icon.clone() {
             Some(icon) => face.leading(icon),
             None => face,
@@ -503,17 +527,20 @@ impl<T: Value + 'static> Component for Select<'_, T> {
 
     fn style(cx: &StyleCx<'_>, key: SelectStyleKey<T>) -> SelectStyle {
         let off = cx.color(cx.tokens.color.text.disabled);
-        let (ink, muted) = (cx.ink(Ink::OnPanel), cx.color(cx.tokens.color.text.faint));
+        let muted = cx.color(cx.tokens.color.text.faint);
+        let ink = if key.look == SelectLook::PlainText { cx.color(cx.tokens.color.text.muted) } else { cx.ink(Ink::OnPanel) };
         let surface = match key.look {
             SelectLook::Field | SelectLook::Fitted => cx.dropdown(),
             SelectLook::Quiet | SelectLook::Caption => borderless(cx, cx.tokens.color.surface.panel),
-            SelectLook::Filled => borderless(cx, cx.tokens.color.surface.control),
-            SelectLook::Mark => label_box(cx),
+            SelectLook::Filled | SelectLook::Button => borderless(cx, cx.tokens.color.surface.control),
+            SelectLook::Mark | SelectLook::PlainText => label_box(cx),
         };
         // A number cell's width takes the place of the quiet box's least width.
         let quiet_box = matches!(key.look, SelectLook::Quiet | SelectLook::Caption);
         let metrics = if quiet_box && !key.number_cell {
             Metrics::new().min_size(Vec2::new(cx.tokens.size.length.short, 0.0)).least_width(0.0)
+        } else if key.look == SelectLook::Button {
+            Metrics::new().min_size(Vec2::new(cx.tokens.size.length.short + cx.tokens.size.button + cx.tokens.space.pad.regular, 0.0))
         } else {
             Metrics::new()
         };
@@ -703,6 +730,12 @@ impl<T: Value + 'static> Component for Select<'_, T> {
         let overlay = Overlay::dropdown().list(list);
         // The list as tall as its options within the screen, not the dropdown's share of the window.
         let overlay = if self.lists_every_option { overlay.fit(crate::contract::overlay::OverlayFit::Content) } else { overlay };
+        let overlay = if self.list_over_field {
+            let place = overlay.place.clone().covering_anchor();
+            overlay.place(place)
+        } else {
+            overlay
+        };
         let overlay = match self.list_width {
             Some(width) if width.is_finite() && width > 0.0 => overlay.min_width(MinWidth::Points(width)),
             _ => overlay,
@@ -725,7 +758,8 @@ impl<T: Value + 'static> Component for Select<'_, T> {
                     }
                 });
             }
-            let rows = EntryRows::new(entries, &labels, cx.env.get::<crate::list::ChosenOption>(), cx.env.get::<super::PickListHeading>());
+            let rows = EntryRows::new(entries, &labels, cx.env.get::<crate::list::ChosenOption>(), cx.env.get::<super::PickListHeading>())
+                .large(self.menu_rows);
             // A query that matches none of the searched options says so above the kept ones.
             let matcher = craft_i18n::matcher::Matcher::new(&folder, query.trim());
             let none_match = !matcher.is_empty()
@@ -739,6 +773,7 @@ impl<T: Value + 'static> Component for Select<'_, T> {
             let options = List::options(name.clone()).id(list).empty(words.no_matches.clone()).selection(Bind::given(selection)).lead_on_open(lead);
             // Under command rows as wide as the list's widest row, each option spans the list too, its pick filling
             // the row (a workspace menu's longest command is wider than its names).
+            let options = if self.menu_rows { options.row_height(crate::contract::RowHeight::Menu) } else { options };
             let options = if list_actions.is_some() { options.sizing(Sizing::FillWidth) } else { options };
             // The wheel steps over the entries the search query leaves shown, so each notch reaches a row to lead with.
             let wheeled = notches.and_then(|notches| {
@@ -838,7 +873,13 @@ impl<T: Value + 'static> Component for Select<'_, T> {
         let mixed = self.mixed_word(&cx.words::<PickerWords>());
         let (text, muted) = self.shown(cx.value(), &mixed);
         let text = text.map_or(Label::Empty, |text| cx.env.resolve(text));
-        let mut face = self.marked(SelectFace::new(text).fit(self.fits(cx.resolved.sizing(), cx.env.get::<InBar>().0)).role(self.look.role()));
+        let mut face = self.marked(
+            SelectFace::new(text)
+                .fit(self.fits(cx.resolved.sizing(), cx.env.get::<InBar>().0))
+                .role(self.look.role())
+                .quiet_ink(self.look == SelectLook::PlainText)
+                .arrow(self.look.arrow()),
+        );
         if let Some(icon) = self.face_icon.as_ref().or_else(|| held.and_then(|at| self.entries[at].icon_spec())) {
             face = face.leading(icon.clone());
         }
