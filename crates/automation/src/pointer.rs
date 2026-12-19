@@ -51,6 +51,8 @@ const DEADLINE_MARGIN: std::time::Duration = std::time::Duration::from_secs(20);
 const GLIDE: f64 = 0.22;
 const LAND: f64 = 0.03;
 const CLICK: f64 = 0.22;
+/// The time of each further click of a double or triple click
+const AGAIN_CLICK: f64 = 0.12;
 /// How long a press squeezes the pointer before it springs back, within its click.
 const SQUEEZE: f64 = 0.13;
 /// A stroke's time; a long one takes up to `TRACE_LONG` times as long.
@@ -1006,10 +1008,19 @@ impl Act {
             if place.how == How::Stay {
                 continue;
             }
-            self.legs.push((Leg::Glide(i), GLIDE + LAND));
+            // A click again where the last one was (a double or triple click) is pressed where the pointer stands,
+            // quicker than a first click
+            let again = place.how == How::Click
+                && !place.path.is_empty()
+                && i.checked_sub(1)
+                    .and_then(|before| self.places.get(before))
+                    .is_some_and(|before| before.how == How::Click && before.path == place.path);
+            if !again {
+                self.legs.push((Leg::Glide(i), GLIDE + LAND));
+            }
             match place.how {
                 How::Hop | How::Stay => {}
-                How::Click => self.legs.push((Leg::Click(i), CLICK)),
+                How::Click => self.legs.push((Leg::Click(i), if again { AGAIN_CLICK } else { CLICK })),
                 // A box or a drag goes at the pace of a glide; a stroke slower, the longer it is
                 How::Box | How::Drag => self.legs.push((Leg::Trace(i), GLIDE + LAND)),
                 How::Trace => self.legs.push((Leg::Trace(i), TRACE * f64::from((length(&place.path) / 260.0).clamp(1.0, TRACE_LONG)))),
