@@ -112,7 +112,7 @@ impl Component for ListRow<'_> {
         // A group's title in its options' own size stands at the edge of their fills, no higher than its line needs.
         if key.caption_head && role != TypeRole::Caption {
             sizes.pad = 0.0;
-            sizes.row = sizes.label_line + 2.0 * tokens.space.gap.tight;
+            sizes.row = sizes.label_line + tokens.space.gap.tight;
         }
         let muted = match key.ink {
             RowInk::Dimmed => text.faint,

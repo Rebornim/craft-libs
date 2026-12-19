@@ -57,6 +57,9 @@ pub enum FaceKind {
     Card,
 }
 
+/// How far the arrow a look sets in place of the scope's reaches past its place on each side, in points.
+const BUTTON_ARROW_BLEED: f32 = 2.0;
+
 /// The closed box of a picker: `text` elided to the room left of a trailing chevron. The box is as wide as the text
 /// and the chevron need, at least a field wide; a [fitted](SelectFace::fit) box is at most a field wide and has no
 /// floor; a thumbnail alone takes only its own width. A host shows it as the look of one of its parts with
@@ -345,7 +348,9 @@ impl Component for SelectFace<'_> {
             }
         }
         if let (Some(rect), Some(chevron)) = (placed.trailing.first(), trailing.first()) {
-            chevron.paint(ui, *rect, cx.resolve(&cx.style.chevron.color), look.role);
+            // The triangle of a filled button fills more of its place than a field's arrow.
+            let rect = if self.arrow.is_some() { rect.expand(BUTTON_ARROW_BLEED) } else { *rect };
+            chevron.paint(ui, rect, cx.resolve(&cx.style.chevron.color), look.role);
         }
     }
 
