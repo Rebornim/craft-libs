@@ -10,6 +10,7 @@ pub(crate) mod body;
 pub(crate) mod buttons;
 pub(crate) mod caption_ink;
 pub(crate) mod checkbox_sweep;
+pub(crate) mod choice_look;
 pub(crate) mod commands;
 pub(crate) mod contract;
 pub(crate) mod disabled_fade;
