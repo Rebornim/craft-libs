@@ -291,6 +291,15 @@ impl AroundPicture {
 /// The factor on the name's size under [`TilePick::Tile`].
 const WHOLE_NAME_SCALE: f32 = 0.95;
 
+/// From the picture to the tile's side under [`TilePick::Tile`], in points.
+const WHOLE_SIDE: f32 = 6.75;
+
+/// The height of the name's band under [`TilePick::Tile`], in points: the second line's descent ends in the gap below.
+const WHOLE_BAND: f32 = 24.0;
+
+/// How far a name under [`TilePick::Tile`] stays from the tile's side, in points.
+const WHOLE_NAME_MARGIN: f32 = 2.0;
+
 /// How a grid draws its tiles' pictures: where the actions go and how the picture's edge looks.
 #[derive(Clone, Copy, Debug)]
 pub(super) struct PictureLook {
@@ -372,7 +381,12 @@ impl Sizes {
 
     /// What the tile adds around its picture with its caption in `place`, with a detail line reserved or not.
     fn around(&self, place: CaptionPlace, detail: bool) -> Around {
-        Around::new(self.inset + self.column(place), self.inset, self.inset, self.under() + self.caption(place, detail))
+        Around::new(self.side() + self.column(place), self.side(), self.inset, self.under() + self.caption(place, detail))
+    }
+
+    /// The room beside the picture.
+    fn side(&self) -> f32 {
+        if self.whole_pick { WHOLE_SIDE } else { self.inset }
     }
 
     /// The room under the caption: none in a tile picked as a whole.
@@ -383,6 +397,7 @@ impl Sizes {
     /// The height of the caption band under the picture.
     fn caption(&self, place: CaptionPlace, detail: bool) -> f32 {
         match place {
+            CaptionPlace::BelowWrapped if self.whole_pick && !detail => WHOLE_BAND,
             CaptionPlace::Below | CaptionPlace::BelowInline | CaptionPlace::BelowWrapped => {
                 let gaps = match (self.card, self.whole_pick) {
                     (true, _) => self.inset,
@@ -937,6 +952,8 @@ impl<'a> Tile<'a> {
             CaptionPlace::Below | CaptionPlace::BelowWrapped => {
                 let above = sizes.above();
                 let name = Rect::from_min_size(egui::pos2(band.left(), band.top() + above), Vec2::new(band.width(), sizes.name_line));
+                // The name of a tile picked as a whole runs past its picture, to the tile's sides.
+                let name = if sizes.whole_pick { name.expand2(Vec2::new(WHOLE_SIDE - WHOLE_NAME_MARGIN, 0.0)) } else { name };
                 let detail = self.detail.as_ref().map(|_| Rect::from_min_size(name.left_bottom(), Vec2::new(band.width(), sizes.detail_line)));
                 (band, name, detail, Vec::new())
             }
@@ -1230,8 +1247,8 @@ impl Component for Tile<'_> {
             surface,
             metrics: Metrics::new()
                 .padding(Insets::new(
-                    if key.action_place == TileActionPlace::Band { sizes.glyph } else { sizes.inset },
-                    if key.action_place == TileActionPlace::Band { sizes.glyph } else { sizes.inset },
+                    if key.action_place == TileActionPlace::Band { sizes.glyph } else { sizes.side() },
+                    if key.action_place == TileActionPlace::Band { sizes.glyph } else { sizes.side() },
                     sizes.inset,
                     sizes.under(),
                 ))
@@ -1545,7 +1562,8 @@ impl Component for Tile<'_> {
                 } else if style.sizes.card {
                     ui.draw().surface(picture, SurfaceKind::Sunken, Corners::All);
                 } else if !self.plateless {
-                    ui.draw().fill(&PaintShape::Rect(picture, flat), placeholder);
+                    let corners = if style.sizes.whole_pick { style.surface.radius } else { flat };
+                    ui.draw().fill(&PaintShape::Rect(picture, corners), placeholder);
                 }
             }
         }

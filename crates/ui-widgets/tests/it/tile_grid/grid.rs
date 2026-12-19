@@ -543,6 +543,22 @@ fn a_justified_row_but_the_last_fills_the_width_exactly() {
     assert!((last.height - ROW - around.height()).abs() < EPS, "the last row keeps the row height");
 }
 
+/// With a height for nested headers, a group's title stands right under its parent's when the parent has no tiles; without
+/// one, every header keeps the gap above it.
+#[craft_ui::testing::trial]
+fn a_nested_header_stands_right_under_a_parent_without_tiles() {
+    let groups = [TileGroup::new(0usize, 0, 0, "Alphas"), TileGroup::new(1, 0, 4, "Basic").depth(1)];
+    let between = |nested: Option<f32>| {
+        let mut spacing = spacing();
+        spacing.nested_header = nested;
+        let laid = arrange(&[1.0; 4], &groups, WIDTH, Tiling::cards(ROW, 1.0), spacing, Around::default());
+        (laid.headers[1].top() - laid.headers[0].bottom(), laid.headers[1].height())
+    };
+    let (gap, height) = between(Some(HEADER / 2.0));
+    assert!(gap.abs() < EPS && height < HEADER, "the nested title is close under its parent and lower");
+    assert!(between(None).0 > EPS, "by default the gap stays");
+}
+
 #[craft_ui::testing::trial]
 fn a_leading_group_header_sits_at_the_top_edge_and_ungrouped_tiles_keep_the_inset() {
     let aspects = [1.0; 4];
