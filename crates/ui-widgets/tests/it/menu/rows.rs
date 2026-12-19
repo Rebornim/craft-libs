@@ -8,8 +8,8 @@ use craft_ui::contract::tooltip::DELAY;
 use craft_ui::contract::{CommandSet, Entry, PopupKind, Props as _, Show as _, ShowContainer as _, Trigger};
 use craft_ui::list::{CommandHighlight, ThumbAspect};
 use craft_ui::menu::{
-    ContextMenuShortcuts, GroupItem, Menu, MenuHeadingLook, MenuIcon, MenuIconRow, MenuIcons, MenuItem, MenuRow, MenuShortcutType, PanelMenu,
-    PanelRow, ValueMark, menu_rows,
+    ContextMenuShortcuts, GroupItem, Menu, MenuGutters, MenuHeadingLook, MenuIcon, MenuIconRow, MenuIcons, MenuItem, MenuRow, MenuRowLook,
+    MenuShortcutType, PanelMenu, PanelRow, ValueMark, menu_rows,
 };
 use craft_ui::primitives::FacePaint;
 use craft_ui::runtime::commands::{AppCatalog, Binding, CommandDef, CommandInput, CommandRef, CommandState, Scope};
@@ -1298,4 +1298,36 @@ fn both_menu_gutters_keep_even_edges_and_put_the_arrow_past_the_shortcuts() {
     let (fit_row, fit_label, fit_shortcut, fit_arrow) = gutter_parts(craft_ui::menu::MenuGutters::Fit);
     assert!(label.left() - row.left() > fit_label.left() - fit_row.left(), "a menu with no mark still keeps a start slot");
     assert!(fit_arrow.left() < fit_shortcut.right(), "by default the arrow ends where the shortcuts end: {fit_arrow:?} against {fit_shortcut:?}");
+}
+
+/// A plate menu's heading stands over the icons, left of the labels, where a band menu's lines up with them; and a level
+/// that keeps its start slot indents labels that have no icon beside them.
+#[trial]
+fn a_plate_heading_starts_left_of_the_labels_and_a_kept_slot_indents_them() {
+    let starts = |look: MenuRowLook, gutters: MenuGutters| {
+        let mut fixture = Fixture::new(move |ui| {
+            with_env(
+                ui,
+                |overrides| {
+                    overrides.values.set(look);
+                    overrides.values.set(gutters);
+                },
+                |ui| {
+                    Menu::inline("Add").show(ui, |ui, _| {
+                        MenuItem::heading("Kinds").show(ui);
+                        MenuItem::new("Fill").show(ui);
+                    })
+                },
+            );
+        });
+        fixture.settle();
+        let left = |text| run(&fixture, text).expect("the row's text is painted").left();
+        (left("Kinds"), left("Fill"))
+    };
+    let band = starts(MenuRowLook::Band, MenuGutters::Start);
+    let plate = starts(MenuRowLook::Plate, MenuGutters::Start);
+    let fit = starts(MenuRowLook::Plate, MenuGutters::Fit);
+    assert!((band.0 - band.1).abs() < 1.0, "a band menu's heading lines up with the labels: {band:?}");
+    assert!(plate.0 + 8.0 < plate.1, "a plate menu's heading stands over the icons: {plate:?}");
+    assert!(plate.1 > fit.1, "a kept start slot moves the labels in: {plate:?}, {fit:?}");
 }

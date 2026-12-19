@@ -12,7 +12,7 @@ use crate::runtime::access::PopupKind;
 use crate::runtime::commands::{CommandRef, FireSource, ResolvedCommand};
 use crate::runtime::env::{EnvView, Label};
 use crate::runtime::frame;
-use crate::style::{ComponentStyle, Flags, IconLook, StyleCx, SurfaceLook, TextLook, TypeRole};
+use crate::style::{ComponentStyle, Flags, IconLook, StyleCx, SurfaceLook, TextLook, TypeRole, UiTokens};
 use craft_behavior::{ColumnKey, Flow, IconId, Insets, Metrics, NavMove, PartKey, Proposal, Sense};
 use craft_keymap::mnemonic;
 use craft_theme::{Contrast, MenuTint, Rgba, States};
@@ -79,9 +79,14 @@ fn shared_width(ctx: &Context, column: &ColumnKey, own: f32) -> f32 {
 /// clear of the edge; under [`MenuGutters::Both`] the slots at the row's two ends are that inset. The text line sets a
 /// `compact` row's height, as in a classic menu; any other row stands as high as [`MenuRows`] says.
 pub(super) fn row_metrics(cx: &StyleCx<'_>, compact: bool) -> Metrics {
-    let pad = if cx.env::<MenuGutters>() == MenuGutters::Both { 0.0 } else { cx.tokens.space.pad.regular };
+    let space = &cx.tokens.space;
+    let (start, end) = match cx.env::<MenuGutters>() {
+        MenuGutters::Fit => (space.pad.regular, space.pad.regular),
+        MenuGutters::Start => (space.gap.tight, space.pad.chip),
+        MenuGutters::Both => (0.0, 0.0),
+    };
     let mut metrics = cx.control().metrics();
-    metrics.padding = Insets::new(pad, pad, metrics.padding.top, metrics.padding.bottom);
+    metrics.padding = Insets::new(start, end, metrics.padding.top, metrics.padding.bottom);
     metrics.min_size.y = if compact { 0.0 } else { cx.env::<MenuRows>().height(cx) };
     metrics
 }
@@ -350,6 +355,23 @@ pub enum MenuGutters {
     /// mark and an icon widens only its start side by the icon's slot, as a native menu widens only its check and
     /// bitmap side; the end slot stays one arrow wide. PhotoCraft's.
     Both,
+    /// Every row keeps the start slot, so the labels of all menus start at one inset, and shortcuts and submenu arrows
+    /// end close to the popup's edge. TextureCraft's.
+    Start,
+}
+
+/// The shape of a menu row's highlight, and the inks and heading that go with it. An app sets it once at its root
+/// (`RootEnv::values`); it holds for every menu.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, crate::runtime::env::EnvValue, crate::contract::MemoProps)]
+#[env(style)]
+#[non_exhaustive]
+pub enum MenuRowLook {
+    /// A square band, with headings in line with the labels and unavailable rows in the disabled ink.
+    #[default]
+    Band,
+    /// A rounded plate, with headings at the row's start, over the icons, and unavailable rows in the muted ink.
+    /// TextureCraft's.
+    Plate,
 }
 
 /// The type a menu row's shortcut reads in. An app sets it once at its root (`RootEnv::values`); it holds for every
@@ -690,11 +712,11 @@ impl<'a> MenuItem<'a> {
 
     /// The row's lead column with the gap after each of its slots: a slot for a mark (a check, a radio or a swatch) or
     /// an icon, two for both, as wide as the column group of the menu body gives it (the widest of its rows, from this
-    /// pass's measuring run), or the row's own outside a group. Under [`MenuGutters::Both`] a row has at least one slot.
+    /// pass's measuring run), or the row's own outside a group. A level that keeps its start slot has at least one.
     fn lead_column(&self, ctx: &Context, (side, gap): (f32, f32), command: Option<&ResolvedCommand>, level: &MenuLevel, env: &EnvView<'_>) -> f32 {
         let marked = self.mark(command, level).is_some() || self.swatch.is_some();
         let slots = u8::from(marked) + u8::from(self.lead_icon(command, env.get::<MenuIcons>()).is_some());
-        let slots = if env.get::<MenuGutters>() == MenuGutters::Both { slots.max(1) } else { slots };
+        let slots = if env.get::<MenuGutters>() == MenuGutters::Fit { slots } else { slots.max(1) };
         let own = f32::from(slots) * (side + gap);
         shared_width(ctx, &LEADS, own)
     }
@@ -768,22 +790,23 @@ impl Component for MenuItem<'_> {
         let (chosen, chosen_ink) = cx.env::<crate::list::ChosenOption>().fill_and_ink(&tokens.color);
         let clear = c(Rgba::TRANSPARENT);
         let rest = tint.map_or(clear, |tint| c(tint.fill));
+        let plate = cx.env::<MenuRowLook>() == MenuRowLook::Plate;
+        let disabled = if plate { text.muted } else { text.disabled };
         let mut surface = cx.command_row_look();
+        if plate {
+            surface = surface.radius(UiTokens::corner(tokens.shape.radius.surface));
+        }
         surface.fill =
             surface.fill.off(States::new(rest, rest, rest, rest)).on(States::new(rest, rest, rest, clear)).when(Flags::SELECTED, c(chosen));
         // A checked row keeps its base ink: its mark shows the check.
         // A tinted row's disabled ink is moved until it reads on the tint; the `on` look draws the row without it.
-        let greyed = tint.map_or(text.disabled, |tint| {
-            craft_theme::ensure_contrast(
-                craft_theme::over(text.disabled, tint.fill),
-                tint.fill,
-                if cx.contrast() == Contrast::High { 4.5 } else { 3.0 },
-            )
+        let greyed = tint.map_or(disabled, |tint| {
+            craft_theme::ensure_contrast(craft_theme::over(disabled, tint.fill), tint.fill, if cx.contrast() == Contrast::High { 4.5 } else { 3.0 })
         });
         let ink = |base: Rgba| {
             cx.command_row_ink(base)
                 .off(States::new(c(base), c(base), c(base), c(greyed)))
-                .on(States::new(c(base), c(base), c(base), c(text.disabled)))
+                .on(States::new(c(base), c(base), c(base), c(disabled)))
                 .when(Flags::SELECTED, c(chosen_ink))
         };
         let control = cx.control();
@@ -1022,15 +1045,18 @@ impl Component for MenuItem<'_> {
             let icon = if icon.color.is_some() { icon } else { icon.color(ink) };
             draw.icon(centred(slot), &icon);
         }
+        // A plate menu's heading stands over the icons, not in line with the labels.
+        let label_rect =
+            if self.heading && cx.env.get::<MenuRowLook>() == MenuRowLook::Plate { placed.lead.union(placed.label) } else { placed.label };
         let mnemonic = if level.keyboard() || cx.modifiers().alt { level.mnemonic_of(cx.id).and_then(|(_, at)| at) } else { None };
         let look = self.label_look(cx.style);
         let run = TextRun::mnemonic(text.as_str(), mnemonic).elide().role(look.role).color(cx.resolve(&look.color));
         // A sample-only row draws no label: the label stays its accessible name and its mnemonic source.
         if !self.sample_replaces_label() {
-            let layout = draw.layout(&run, placed.label.width());
+            let layout = draw.layout(&run, label_rect.width());
             let size = layout.size();
-            let x = if rtl { placed.label.max.x - size.x } else { placed.label.min.x };
-            let y = placed.label.center().y - size.y / 2.0;
+            let x = if rtl { label_rect.max.x - size.x } else { label_rect.min.x };
+            let y = label_rect.center().y - size.y / 2.0;
             draw.galley(pos2(x, y), &layout);
         }
         // The detail starts where the label starts, under the label line.
