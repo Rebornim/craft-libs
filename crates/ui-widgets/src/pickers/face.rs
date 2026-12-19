@@ -58,7 +58,7 @@ pub enum FaceKind {
 }
 
 /// How far the arrow a look sets in place of the scope's reaches past its place on each side, in points.
-const BUTTON_ARROW_BLEED: f32 = 2.5;
+const BUTTON_ARROW_BLEED: f32 = 4.5;
 
 /// The closed box of a picker: `text` elided to the room left of a trailing chevron. The box is as wide as the text
 /// and the chevron need, at least a field wide; a [fitted](SelectFace::fit) box is at most a field wide and has no
@@ -249,7 +249,7 @@ impl Component for SelectFace<'_> {
         let (ink, muted) = (cx.ink(Ink::OnPanel), cx.color(cx.tokens.color.text.faint));
         let caption = cx.color(cx.tokens.color.text.muted);
         let ink = if key.quiet_ink { muted } else { ink };
-        let strong = cx.color(cx.tokens.color.text.strong);
+        let strong = cx.color(cx.tokens.color.text.normal);
         let ink = Stateful::new(ink).off(States::new(ink, ink, ink, off));
         SelectFaceStyle {
             metrics,

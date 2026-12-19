@@ -7,12 +7,12 @@ use crate::contract::{
 };
 use crate::display::Kbd;
 use crate::list::RowStyleCx as _;
-use crate::primitives::{IconSpec, StrokeWidth, TextRun, glyph};
+use crate::primitives::{IconSource, IconSpec, PaintShape, StrokeWidth, TextRun, WellFill, glyph};
 use crate::runtime::access::PopupKind;
 use crate::runtime::commands::{CommandRef, FireSource, ResolvedCommand};
 use crate::runtime::env::{EnvView, Label};
 use crate::runtime::frame;
-use crate::style::{ComponentStyle, Flags, IconLook, PopupLook, StyleCx, SurfaceLook, TextLook, TypeRole, UiTokens};
+use crate::style::{ComponentStyle, Flags, IconLook, PopupLook, StyleColor, StyleCx, SurfaceLook, TextLook, TypeRole, UiTokens};
 use craft_behavior::{ColumnKey, Flow, IconId, Insets, Metrics, NavMove, PartKey, Proposal, Sense};
 use craft_keymap::mnemonic;
 use craft_theme::{Contrast, MenuTint, Rgba, States};
@@ -221,6 +221,8 @@ pub struct MenuItemStyle {
     heading_scale: f32,
     /// How far a row's icon and mark reach past their slot on each side, in points.
     icon_bleed: f32,
+    /// The edge of a row's swatch under [`PopupLook::Tool`]; `None` draws it in the row's ink.
+    swatch_edge: Option<StyleColor>,
     /// How far a submenu's arrow reaches past its slot on each side, in points.
     arrow_bleed: f32,
 }
@@ -853,6 +855,7 @@ impl Component for MenuItem<'_> {
             shortcut_in_label_type: cx.env::<MenuShortcutType>() == MenuShortcutType::Label,
             heading_scale: if tool { TOOL_HEADING_SCALE } else { 1.0 },
             icon_bleed: if tool { TOOL_ICON_BLEED } else { 0.0 },
+            swatch_edge: tool.then(|| cx.color(cx.tokens.color.line.control_edge)),
             arrow_bleed: if cx.env::<PopupLook>() == PopupLook::Card { CARD_ARROW_BLEED } else { 0.0 },
         }
     }
@@ -1064,9 +1067,12 @@ impl Component for MenuItem<'_> {
             let square = Rect::from_center_size(Flow::new(placed.lead, rtl).take_start(side).0.center(), Vec2::splat(side));
             // One mark per row: a checked row's check wins over its swatch, which the swatch painter every icon swatch
             // uses draws otherwise.
+            let tool = cx.style.swatch_edge.is_some();
             match (mark, self.swatch) {
                 (Some(Mark::Radio(true)), _) => draw.fill(&glyph::dot(square.center(), side), ink),
-                (Some(Mark::Check(MarkState::On)), _) => draw.stroke(&glyph::check(square.expand(cx.style.icon_bleed)), StrokeWidth::Medium, ink),
+                (Some(Mark::Check(MarkState::On)), _) => {
+                    draw.stroke(&glyph::check(square.expand(cx.style.icon_bleed)), if tool { StrokeWidth::Thin } else { StrokeWidth::Medium }, ink);
+                }
                 (Some(Mark::Check(MarkState::Mixed)), _) => draw.stroke(&glyph::dash(square), StrokeWidth::Medium, ink),
                 (_, Some(color)) => draw.icon(square, &IconSpec::swatch(color)),
                 (Some(Mark::Radio(false)), None) => draw.stroke(&glyph::ring(square.center(), side), StrokeWidth::Thin, ink),
@@ -1079,7 +1085,15 @@ impl Component for MenuItem<'_> {
             let slot = Flow::new(placed.lead, rtl).take_end(side + gap).0;
             let slot = Flow::new(slot, rtl).take_start(side).0;
             let icon = if icon.color.is_some() { icon } else { icon.color(ink) };
-            draw.icon(centred(slot).expand(cx.style.icon_bleed), &icon);
+            match (&cx.style.swatch_edge, &icon.source) {
+                // A tool menu's swatch keeps the slot's own size, inside the popup's hairline rather than the row's ink.
+                (Some(edge), IconSource::Swatch(Some(color))) => {
+                    let corners = UiTokens::corner(cx.env.tokens.space.gap.tight);
+                    draw.swatch_well(centred(slot), corners, WellFill::Color(*color));
+                    draw.stroke(&PaintShape::Rect(centred(slot), corners), StrokeWidth::Thin, *edge);
+                }
+                _ => draw.icon(centred(slot).expand(cx.style.icon_bleed), &icon),
+            }
         }
         // A plate menu's heading stands over the icons, not in line with the labels.
         let label_rect =
