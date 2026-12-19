@@ -29,7 +29,7 @@ pub(super) struct Sizes {
     /// The soft dress (`RowDress::Soft`).
     pub(super) soft: bool,
     /// A level of indent (`TreeIndent`, else `ThumbRows`).
-    indent: f32,
+    pub(super) indent: f32,
     /// The side the row's icon and its toggle marks draw at in their slots: the control's icon side, the small
     /// control's in a sub-row.
     pub(super) mark: f32,
