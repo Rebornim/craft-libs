@@ -77,8 +77,8 @@ pub enum MenuTitleLook {
     /// A menu row's: square corners, a control high, [`MenuTitlePad`] beside the text.
     #[default]
     Row,
-    /// A bare push button's, as egui's menu bar draws its titles: a push button high with the button's corners
-    /// (`radius.button`) and `space.gap.tight` beside the text, the titles `space.pad.control` apart.
+    /// A bare push button's, as egui's menu bar draws its titles: a push button high with corners a step
+    /// under a window's (`radius.window`) and `space.gap.tight` beside the text, the titles `space.pad.control` apart.
     Button,
 }
 
@@ -140,7 +140,9 @@ impl Component for TitleFace {
         let ink = cx.command_row_ink(tokens.color.text.normal);
         let control = cx.control();
         let (surface, pad, height) = match (cx.env::<MenuTitleLook>(), cx.env::<MenuTitlePad>()) {
-            (MenuTitleLook::Button, _) => (surface.radius(UiTokens::corner(tokens.shape.radius.button)), tokens.space.gap.tight, cx.button_height()),
+            (MenuTitleLook::Button, _) => {
+                (surface.radius(UiTokens::corner((tokens.shape.radius.window - 1.0).max(0.0))), tokens.space.gap.tight, cx.button_height())
+            }
             (MenuTitleLook::Row, MenuTitlePad::Regular) => (surface, tokens.space.pad.regular, control.height),
             (MenuTitleLook::Row, MenuTitlePad::Control) => (surface, tokens.space.pad.control, control.height),
         };

@@ -161,7 +161,7 @@ pub enum ChosenOption {
 }
 
 /// How much of a [`ChosenOption::Tint`] fill is the accent, out of 255.
-const CHOSEN_TINT: u8 = 61;
+const CHOSEN_TINT: u8 = 102;
 
 impl ChosenOption {
     /// Whether the options keep a mark column with a check on the chosen one.
@@ -176,7 +176,7 @@ impl ChosenOption {
             ChosenOption::Selected => (colors.state.selected, colors.text.on_selected),
             ChosenOption::Accent => (colors.accent.fill, colors.text.on_accent_fill),
             ChosenOption::Tint => {
-                let [red, green, blue, _] = colors.accent.text.0;
+                let [red, green, blue, _] = colors.accent.indicator.0;
                 (over(Rgba([red, green, blue, CHOSEN_TINT]), colors.surface.panel), colors.text.normal)
             }
         }

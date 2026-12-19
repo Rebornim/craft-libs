@@ -26,7 +26,7 @@ use crate::primitives::{ContentPainterCx, IconSpec};
 use crate::runtime::env::Label;
 use crate::runtime::focus::FocusMove;
 use crate::runtime::overlay::CloseReason;
-use crate::style::{ComponentStyle, Ink, StyleCx, SurfaceKind, SurfaceLook, TextLook, TypeRole};
+use crate::style::{ComponentStyle, Ink, StyleCx, SurfaceKind, SurfaceLook, TextLook, TypeRole, UiTokens};
 use craft_behavior::nav::{StepResult, ValueAxes, ValueSteps};
 use craft_behavior::overlay::MinWidth;
 use craft_behavior::{
@@ -116,9 +116,9 @@ impl SelectLook {
     /// The type role of the face's text.
     fn role(self) -> TypeRole {
         match self {
-            SelectLook::Field | SelectLook::Quiet | SelectLook::Filled | SelectLook::Fitted | SelectLook::PlainText | SelectLook::Button => {
-                TypeRole::Body
-            }
+            SelectLook::Field | SelectLook::Quiet | SelectLook::Filled | SelectLook::Fitted | SelectLook::PlainText => TypeRole::Body,
+            // In the options' own size, as a button under a list of large rows.
+            SelectLook::Button => TypeRole::BodyLarge,
             SelectLook::Caption | SelectLook::Mark => TypeRole::Caption,
         }
     }
@@ -497,7 +497,7 @@ fn button_box(cx: &StyleCx<'_>) -> SurfaceLook {
     if let Some(border) = &mut look.border {
         *border = edge;
     }
-    look
+    look.radius(UiTokens::corner((cx.tokens.shape.radius.window - 1.0).max(0.0)))
 }
 
 /// The closed box of a [`SelectLook::Mark`] select: no fill at rest, the hover fill under the pointer, and no edge, so
