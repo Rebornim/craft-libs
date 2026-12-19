@@ -297,7 +297,7 @@ const DISCLOSURE_CLOSED: DisclosureGlyph = DisclosureGlyph::new(0.0);
 fn paint_stack_badge(painter: &ContentPainterCx<'_>, rect: Rect, open: bool) {
     if soft(painter) {
         let tokens = painter.style_cx().tokens;
-        let side = tokens.size.icon.glyph_sm.min(rect.width());
+        let side = 13.0_f32.min(rect.width());
         let area = Rect::from_min_size(rect.max - vec2(side, side), vec2(side, side));
         painter.painter.rect_filled(area, tokens.shape.radius.sm, paint_color(tokens.color.surface.control));
         let icon = IconId::new(if open { "chevron_down" } else { "chevron_right" });

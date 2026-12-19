@@ -1141,7 +1141,7 @@ impl<P: Clone + Hash + Send + Sync + PartialEq + Debug + 'static> Container for 
         let caps = self.centered_title && env.get::<crate::buttons::ActiveLook>() == crate::buttons::ActiveLook::Tint;
         let heading_labels = |panel: &PanelTitle| {
             [
-                Some(if caps { Text::new(craft_i18n::to_display_upper(panel.title.as_str())).role(TypeRole::Body).elide(elide) } else { Text::new(panel.title.clone()).role(TypeRole::Title).elide(elide) }),
+                Some(if caps { Text::new(craft_i18n::to_display_upper(panel.title.as_str())).role(TypeRole::MessageBody).elide(elide) } else { Text::new(panel.title.clone()).role(TypeRole::Title).elide(elide) }),
                 document.map(|document| Text::new(document.label.clone()).role(TypeRole::Title).shade(Shade::Faint).elide(elide)),
             ]
         };

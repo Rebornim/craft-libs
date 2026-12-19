@@ -656,6 +656,7 @@ impl Component for TitleRow<'_> {
         let rows = cx.env::<SectionHeaderLook>() == SectionHeaderLook::Row;
         let row_look = key.strength == HeaderStrength::Section && rows;
         let room = if rows && key.section && key.strength == HeaderStrength::Strong { cx.tokens.space.gap.row } else { 0.0 };
+        let popup = cx.env::<crate::text::NumberLook>() == crate::text::NumberLook::PlainFlush;
         let (height, role, shade) = match key.strength {
             HeaderStrength::Normal => (cx.control().height, TypeRole::Label, text.normal),
             HeaderStrength::Strong => (cx.tokens.size.panel_header, TypeRole::Title, text.normal),
@@ -667,8 +668,11 @@ impl Component for TitleRow<'_> {
             HeaderStrength::Quiet => (quiet, TypeRole::Caption, text.muted),
             HeaderStrength::Bar => (cx.tokens.size.row.text, TypeRole::Label, text.normal),
             HeaderStrength::Overline => (quiet, TypeRole::Caption, text.faint),
-            HeaderStrength::CapitalsQuiet => (cx.tokens.size.panel_header, TypeRole::BodyStrong, text.muted),
-            HeaderStrength::Sheet | HeaderStrength::Capitals => (cx.tokens.size.panel_header, TypeRole::BodyStrong, text.normal),
+            HeaderStrength::Capitals if popup => (22.0, TypeRole::BodyStrong, text.normal),
+            HeaderStrength::Plain if popup => (22.0, TypeRole::Label, text.normal),
+            HeaderStrength::CapitalsQuiet => (cx.tokens.size.panel_header + 14.0, TypeRole::MessageTitle, text.muted),
+            HeaderStrength::Capitals => (cx.tokens.size.panel_header + 14.0, TypeRole::MessageTitle, text.normal),
+            HeaderStrength::Sheet => (cx.tokens.size.panel_header + 2.0, TypeRole::BodyStrong, text.normal),
             HeaderStrength::Plain => (cx.control().height, TypeRole::Label, text.normal),
             HeaderStrength::Band => (cx.tokens.size.control.sm, TypeRole::Caption, text.normal),
         };

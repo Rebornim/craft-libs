@@ -117,7 +117,8 @@ impl TypeTokens {
     /// The style of `role`.
     pub fn get(&self, role: TypeRole) -> TypeStyle {
         match role {
-            TypeRole::Caption | TypeRole::SectionCaption => self.caption,
+            TypeRole::Caption => self.caption,
+            TypeRole::SectionCaption => TypeStyle { size: 11.0, line_height: 16.0, ..self.caption },
             TypeRole::Label => self.label,
             TypeRole::Body => self.body,
             TypeRole::BodyStrong => self.body_strong,

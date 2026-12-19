@@ -111,7 +111,7 @@ impl Sizes {
             mark: if sub_row { small.icon } else { icon },
             pad: if cx.env::<RowDress>() == RowDress::Soft && !sub_row { 0.0 } else if place { tokens.space.pad.roomy } else { control.pad_x },
             gap: if place { control.gap.max(tokens.space.gap.section) } else { control.gap },
-            trailing_pad: tokens.space.pad.regular,
+            trailing_pad: if cx.env::<RowDress>() == RowDress::Soft { 0.0 } else { tokens.space.pad.regular },
             min_label: match label_least {
                 LabelLeast::Standard => MIN_LABEL_HEIGHTS * control.height,
                 LabelLeast::Short => small.height,
@@ -228,6 +228,9 @@ pub(super) fn halign(align: ColumnAlign) -> HAlign {
         ColumnAlign::End => HAlign::End,
     }
 }
+
+/// The strip of the panel between a soft row's fill and the line under it.
+pub(super) const SOFT_FOOT: f32 = 3.0;
 
 impl ListRow<'_> {
     /// The height of a tree's row with a thumbnail of `thumb` and, if `detail`, a detail line, for the item layout of a
@@ -370,7 +373,7 @@ impl ListRow<'_> {
     pub(super) fn thumb_sizes(&self, sizes: &Sizes) -> Vec<Vec2> {
         let first = self.thumb_size(sizes);
         let extra = |thumb: &Thumb<'_>| match self.fit {
-            _ if thumb.bare => Vec2::splat(sizes.icon + sizes.tight),
+            _ if thumb.bare => Vec2::splat(if sizes.soft { 18.0 } else { sizes.icon + sizes.tight }),
             Some(fit) => sizes.fitted(self.thumb, thumb.aspect.unwrap_or(fit), self.thumb_scale),
             None => first,
         };
@@ -406,7 +409,7 @@ impl ListRow<'_> {
     fn leading(&self, sizes: &Sizes, widths: &Widths) -> Option<f32> {
         if self.shows_thumbs(sizes) {
             let slots = self.thumb_sizes(sizes);
-            let between = |extra: &Thumb<'_>| if extra.link.is_some() { sizes.icon } else { sizes.gap };
+            let between = |extra: &Thumb<'_>| if extra.link.is_some() { sizes.icon } else if sizes.soft { if extra.bare { 3.0 } else { 2.0 } } else { sizes.gap };
             Some(slots[0].x + self.extras.iter().zip(&slots[1..]).map(|(extra, slot)| slot.x + between(extra)).sum::<f32>())
         } else if let Some(lead) = widths.lead {
             Some(lead)
@@ -732,6 +735,8 @@ impl ListRow<'_> {
             sizes
         };
         let full = &widths.items;
+        // A soft row stands a little above the line under it
+        let rect = if sizes.soft { Rect::from_min_max(rect.min, Pos2::new(rect.right(), rect.bottom() - SOFT_FOOT)) } else { rect };
         let moved;
         let cells_of = if self.sub_row || sizes.soft {
             let toggle = |key: &ColumnKey| self.toggle_columns.contains(key) || self.toggles.iter().any(|toggle| toggle.column == *key);
@@ -741,6 +746,11 @@ impl ListRow<'_> {
             let indent =
                 if self.sub_row { self.sub_steps as f32 * sizes.indent } else { self.levels() as f32 * sizes.indent - columns_width };
             craft_behavior::sub_row_cells(&mut cells, toggle, indent, rtl);
+            if sizes.soft {
+                for (_, cell) in &mut cells {
+                    cell.max.y = cell.max.y.min(rect.bottom());
+                }
+            }
             moved = cells;
             &moved[..]
         } else {
@@ -752,8 +762,8 @@ impl ListRow<'_> {
         let band = flow.span(lead, band_width);
         let inner = Flow::new(band, rtl);
         let leading = self.leading(sizes, widths);
-        let leading_width = leading.map_or(0.0, |side| side + sizes.gap);
-        let disclosure = if self.keeps_disclosure() { sizes.icon } else { 0.0 };
+        let leading_width = leading.map_or(0.0, |side| side + if sizes.soft { 7.5 } else { sizes.gap });
+        let disclosure = if self.keeps_disclosure() { if sizes.soft { 14.0 } else { sizes.icon } } else { 0.0 };
         let marker = match () {
             _ if !self.clipped => 0.0,
             // A fitted thumbnail moves right by half its box, its frame included, and the clip arrow stands in that room.
@@ -767,7 +777,7 @@ impl ListRow<'_> {
         let chip_room = if !self.chip_strip && (self.chip_column || self.label_chip.is_some()) { sizes.icon + sizes.gap } else { 0.0 };
         let (lead_chip, chip_width) = if self.chip_column { (chip_room, 0.0) } else { (0.0, chip_room) };
         let column = disclosure + marker + check + chip_width;
-        let base = sizes.pad + lead_chip + self.stripe_room(sizes);
+        let base = sizes.pad + lead_chip + self.stripe_room(sizes) - if sizes.soft { 2.0 } else { 0.0 };
         let indent_full = self.indent_full(sizes);
         let end = band_width - sizes.trailing_pad;
         let required = |items: &[ItemWidth]| -> f32 { items.iter().filter(|item| !item.optional).map(|item| item.width + sizes.gap).sum() };
@@ -851,7 +861,7 @@ impl ListRow<'_> {
                 at += slots[0].x;
                 for (extra, size) in self.extras.iter().zip(&slots[1..]) {
                     let link = extra.link.is_some().then(|| inner.span(at, sizes.icon));
-                    at += if link.is_some() { sizes.icon } else { sizes.gap };
+                    at += if link.is_some() { sizes.icon } else if sizes.soft { if extra.bare { 3.0 } else { 2.0 } } else { sizes.gap };
                     extras.push((place(at, *size), link));
                     at += size.x;
                 }
@@ -864,7 +874,7 @@ impl ListRow<'_> {
         // A column's line stays at the column's own edge where a sub-row's toggle cell moved out of it.
         let dividers = cells
             .iter()
-            .filter(|(_, _, leading)| *leading)
+            .filter(|(_, _, leading)| *leading && !sizes.soft)
             .filter_map(|(at, ..)| columns.iter().find(|(column, _)| *column == self.toggles[*at].column))
             .map(|(_, cell)| if rtl { cell.left() } else { cell.right() })
             .collect();

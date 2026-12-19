@@ -119,7 +119,7 @@ fn label_roles(key: &TabStyleKey, strong: bool, title_width: super::TabTitleWidt
     } else if key.large {
         TypeRole::Body
     } else if key.kind == TabKind::Panel && key.panel_look == PanelTabLook::Standing {
-        TypeRole::BodyStrong
+        TypeRole::MessageTitle
     } else if key.kind == TabKind::Panel && key.panel_look == PanelTabLook::PillCaption {
         TypeRole::SectionCaption
     } else if strong && title_width == super::TabTitleWidth::Condensed {
@@ -129,7 +129,7 @@ fn label_roles(key: &TabStyleKey, strong: bool, title_width: super::TabTitleWidt
     };
     // A ribbon tab, and a semibold-shown text tab without its own role, rest in the regular weight but measure at the
     // semibold one, so showing a tab does not move its neighbours.
-    let idle_role = if ribbon || (key.kind == TabKind::Panel && key.panel_look == PanelTabLook::Standing) || (semibold_text && key.text_role.is_none()) { TypeRole::Body } else { role };
+    let idle_role = if key.kind == TabKind::Panel && key.panel_look == PanelTabLook::Standing { TypeRole::SectionCaption } else if ribbon || (semibold_text && key.text_role.is_none()) { TypeRole::Body } else { role };
     (role, idle_role)
 }
 
@@ -654,7 +654,7 @@ impl Component for Tab<'_> {
         };
         let sizes = Sizes {
             gap: space.gap.inline,
-            icon: if key.kind == TabKind::Panel && key.panel_look == PanelTabLook::Standing && key.shows == TabShows::Icon { 18.0 } else { size.icon.sm },
+            icon: if key.kind == TabKind::Panel && key.panel_look == PanelTabLook::Standing && key.shows == TabShows::Icon { 18.0 } else if key.kind == TabKind::Panel && key.panel_look == PanelTabLook::Standing { 14.0 } else { size.icon.sm },
             close_box: size.icon.md,
             // Large text tabs stand further apart; a wide strip's further still.
             tail: match (text_only && !ribbon && !even, key.spacing) {
