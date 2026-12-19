@@ -831,10 +831,20 @@ impl Act {
             self.places = fresh;
         } else if fresh.len() == self.places.len() {
             // Once planned, a control that closes (a gallery, a menu) keeps its place
-            for (old, new) in self.places.iter_mut().zip(fresh) {
-                if !new.path.is_empty() {
-                    *old = new;
+            for (i, (old, new)) in self.places.iter_mut().zip(fresh).enumerate() {
+                if new.path.is_empty() {
+                    continue;
                 }
+                // A place found late that is a drag: its click still to come becomes the drag
+                if matches!(new.how, How::Box | How::Drag) {
+                    for (leg, seconds) in self.legs.iter_mut().skip(self.leg + 1) {
+                        if matches!(leg, Leg::Click(at) if *at == i) {
+                            *leg = Leg::Trace(i);
+                            *seconds = GLIDE + LAND;
+                        }
+                    }
+                }
+                *old = new;
             }
         }
     }
