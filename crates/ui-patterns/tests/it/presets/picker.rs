@@ -12,6 +12,7 @@ use craft_ui::pickers::Select;
 use craft_ui::popover::Popover;
 use craft_ui::primitives::FacePaint;
 use craft_ui::style::{PopupLook, ScrollBarRest};
+use craft_ui::tile_grid::{CaptionPlace, GroupHeads, TilePick};
 use craft_ui::testing::{Fixture, MemoRun, last_frame_memo_runs, last_pass_runs, trial};
 use egui::{Key, Modifiers, Vec2, pos2};
 use std::cell::{Cell, RefCell};
@@ -756,13 +757,24 @@ fn a_picker_with_a_browser_height_shows_more_of_a_long_library_the_higher_it_is(
 fn a_pointed_bar_shows_at_the_popovers_edge_under_the_pointer_only() {
     const BAR_WIDTH: f32 = 4.0;
     let rows =
-        PresetSource::new((), PresetFns::new(|_, _| (100..180).map(|key| pictured(PresetRow::item(key, format!("Preset {key}"), 0))).collect()));
+        PresetSource::new((), PresetFns::new(|_, _| (100..128).map(|key| pictured(PresetRow::item(key, format!("Preset {key}"), 0))).collect()));
     let (mut value, mut state) = (Some(100), PresetState::new());
     let mut fixture = Fixture::new(move |ui| {
-        let _ = PresetPicker::new("Swatch", Bind::bound(&mut value), &rows, Bind::bound(&mut state)).max_rows(12).browser_height(300.0).show(ui);
+        let _ = PresetPicker::new("Swatch", Bind::bound(&mut value), &rows, Bind::bound(&mut state))
+            .columns(4)
+            .width(287.0)
+            .max_rows(12)
+            .caption_place(CaptionPlace::BelowWrapped)
+            .toolbar(true)
+            .search(true)
+            .field(PickerField::Card)
+            .group_heads(GroupHeads::Plain)
+            .browser_height(300.0)
+            .show(ui);
     });
     fixture.root_value(ScrollBarRest::Pointed);
     fixture.root_value(PopupLook::Picker);
+    fixture.root_value(TilePick::Tile);
     fixture.room(Vec2::new(900.0, 900.0)).settle();
     let field = fixture.by_role(Role::COMBO_BOX).first().copied().expect("the field shows");
     fixture.click(&field);
