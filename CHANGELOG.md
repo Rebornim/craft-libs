@@ -4,6 +4,16 @@ All crates share the workspace version. See [the versioning policy](docs/version
 
 ## Unreleased
 
+### craft-ui-widgets, craft-layers: softer layer rows
+
+- `list::ThumbAir` sets how much height a row keeps free round its thumbnail, and `ListRow::extra_thumb_mark` shows a
+  small unframed mark in a thumbnail's place. `LayersPanel::quiet_mask_slot` draws the empty mask slot as one.
+- `list::RowDress::Soft` gives a layer's rows rounded thumbnails, guide lines, eyes that are set in with their row and a
+  lighter ground on every second row. The default dress is unchanged. `ItemSource::toggle_inset` tells a collection where
+  such a row draws its toggle cells, so a press finds them there.
+- `SelectLook::RowText` and `NumberField::text_figures`: `BlendArrangement::StackedText` sets its mode and its percent
+  in one size, with a small arrow close to the mode.
+
 ### craft-audio: check a WAV file from its header alone
 
 - `wav_range::probe_header(source)` reads a RIFF/WAVE header without loading sample data: the file header, chunk headers

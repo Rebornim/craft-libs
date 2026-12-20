@@ -104,14 +104,37 @@ impl ListRow<'_> {
         }
     }
 
+    /// The lines from the groups the row stands in down to its toggle `cell`, with a branch to the row.
+    fn paint_guides(&self, ui: &mut PaintUi<'_>, cx: &Cx<'_, Self>, cell: Rect) {
+        let (levels, step) = (self.levels(), cx.style.sizes.indent);
+        let line = |from: Pos2, to: Pos2| PaintShape::Path(vec![from, to]);
+        let draw = ui.draw();
+        for back in 1..=levels {
+            let x = cell.center().x - back as f32 * step;
+            draw.stroke(&line(Pos2::new(x, cx.rect.top()), Pos2::new(x, cx.rect.bottom())), StrokeWidth::Thin, cx.style.toggle_box);
+        }
+        if levels > 0 {
+            let x = cell.center().x - step;
+            draw.stroke(&line(Pos2::new(x, cell.center().y), Pos2::new(x + step * 0.5, cell.center().y)), StrokeWidth::Thin, cx.style.toggle_box);
+        }
+    }
+
     pub(super) fn paint_toggles(&self, ui: &mut PaintUi<'_>, cx: &Cx<'_, Self>, placed: &Placed) {
         let icon = cx.style.sizes.mark;
         let form = RowForm::of(self.option, self.command);
         for (at, cell) in &placed.toggles {
             let toggle = &self.toggles[*at];
             let part = TOGGLE.at(*at as u64);
+            if cx.style.sizes.soft {
+                self.paint_guides(ui, cx, *cell);
+            }
             if let Some(fill) = toggle.fill {
-                ui.draw().data_fill(&PaintShape::Rect(*cell, CornerRadius::ZERO), fill);
+                let (area, corner) = if cx.style.sizes.soft {
+                    (Rect::from_center_size(cell.center(), Vec2::splat(icon)), cx.style.sizes.bar_corner)
+                } else {
+                    (*cell, CornerRadius::ZERO)
+                };
+                ui.draw().data_fill(&PaintShape::Rect(area, corner), fill);
             }
             match &toggle.face {
                 ToggleFace::Check => {
@@ -193,20 +216,27 @@ impl ListRow<'_> {
             }
             None => self.first.take(),
         };
+        let bare: Vec<bool> = std::iter::once(false).chain(self.extras.iter().map(|extra| extra.bare)).collect();
         let mut paints = first.into_iter().map(Some).chain(self.extras.iter_mut().map(|extra| extra.paint.take()));
         for (at, thumb) in rects.iter().enumerate() {
             if let Some(Some(paint)) = paints.next() {
                 let _ = ui.child(("thumb", at), thumb.shrink(frame), RowThumb::new(paint));
             }
             // The frame is the slot's square edge, and the picture fills the slot inside it.
-            if at > 0 || first_framed.get() {
-                ui.draw().stroke(&PaintShape::Rect(*thumb, CornerRadius::ZERO), StrokeWidth::Thin, style.thumb_frame);
+            if !bare.get(at).copied().unwrap_or(false) && (at > 0 || first_framed.get()) {
+                let corner = if style.sizes.soft { style.sizes.bar_corner } else { CornerRadius::ZERO };
+                let (width, edge) = if style.sizes.soft && self.targets.contains(target_at(at)) {
+                    (StrokeWidth::Medium, style.thumb_target)
+                } else {
+                    (StrokeWidth::Thin, style.thumb_frame)
+                };
+                ui.draw().stroke(&PaintShape::Rect(*thumb, corner), width, edge);
             }
         }
         // Adjacent targets are one target together (a frame and its content): one set of brackets frames them all.
         let mut at = 0;
         while at < rects.len() {
-            if !self.targets.contains(target_at(at)) {
+            if style.sizes.soft || !self.targets.contains(target_at(at)) {
                 at += 1;
                 continue;
             }
@@ -305,7 +335,10 @@ impl ListRow<'_> {
                     let room = placed.band.shrink2(Vec2::new(0.0, sizes.bar_inset.y));
                     (Flow::new(room, rtl).span(sizes.bar_inset.x, draw.width(width)), sizes.bar_corner)
                 }
-                _ => (Flow::new(placed.band, rtl).span(0.0, draw.width(width)), CornerRadius::ZERO),
+                _ => {
+                    let room = if sizes.soft { rect } else { placed.band };
+                    (Flow::new(room, rtl).span(0.0, draw.width(width)), CornerRadius::ZERO)
+                }
             };
             draw.data_fill(&PaintShape::Rect(bar, corner), color);
         }

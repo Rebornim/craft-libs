@@ -297,6 +297,8 @@ pub(in crate::list) struct Thumb<'a> {
     pub link: Option<(bool, Label)>,
     /// The picture's own shape in a row of fitted thumbnails; `None` keeps the first thumbnail's.
     pub aspect: Option<ThumbAspect>,
+    /// A small mark an icon wide in place of a framed picture.
+    pub bare: bool,
 }
 
 /// The payload a thumbnail's drag session carries.

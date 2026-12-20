@@ -127,6 +127,7 @@ pub(super) fn show_body<T: LayerTree>(
                 mask_rows.push((key.clone(), item.rect));
             }
             let row = build_row(cx, key).cells(item.cells()).state(item.row.clone());
+            let row = if cx.soft { row.striped(item.at % 2 == 1) } else { row };
             match rows.rows().get(item.at) {
                 Some(shown) if shown.has_children => row.depth(shown.paint_depth).group(shown.open),
                 Some(shown) => row.depth(shown.paint_depth),

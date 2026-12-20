@@ -152,7 +152,8 @@ impl BlendPair {
         let tip = TooltipSpec::new(name.clone());
         let (look, sizing) = match self.arrangement {
             BlendArrangement::Stacked => (SelectLook::Quiet, Sizing::FillWidth),
-            BlendArrangement::Inline | BlendArrangement::StackedText => (SelectLook::Mark, Sizing::Content),
+            BlendArrangement::Inline => (SelectLook::Mark, Sizing::Content),
+            BlendArrangement::StackedText => (SelectLook::RowText, Sizing::Content),
         };
         let select = Select::new(name.clone(), Bind::given(self.mode.clone()), &self.modes).look(look).sizing(sizing).enabled(!self.off);
         if self.off { select.tooltip(tip.disabled_text(reason.clone())).description(reason.as_str()) } else { select.tooltip(tip) }
@@ -165,7 +166,8 @@ impl BlendPair {
         let field = percent_number(name, self.opacity, !self.off, self.off.then_some(reason));
         let field = match self.arrangement {
             BlendArrangement::Stacked => field.popup_slider(PERCENT),
-            BlendArrangement::Inline | BlendArrangement::StackedText => field.look(FieldLook::Inline).sizing(Sizing::Content),
+            BlendArrangement::Inline => field.look(FieldLook::Inline).sizing(Sizing::Content),
+            BlendArrangement::StackedText => field.look(FieldLook::Inline).sizing(Sizing::Content).text_figures(),
         };
         if self.off { field.description(reason.as_str()) } else { field }
     }
