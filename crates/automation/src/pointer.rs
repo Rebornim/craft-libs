@@ -590,6 +590,10 @@ pub fn aim(ctx: &Context, work: impl FnOnce(&str, &Value, bool) -> Option<Work>)
             p.keys = Some((ascii(&keys.text), now + keys.hold));
         }
         if let Some(act) = p.act.as_mut() {
+            // A command the app does not act out (it only stays) is no part of a run: no ring fills or ticks for it
+            if found.stops == [Stop::Stay] && p.run.as_ref().is_some_and(|run| run.command == act.command && run.closed.is_none()) {
+                p.run = None;
+            }
             act.work = found;
         } else if let Some((act, _)) = p.ran.as_mut() {
             // The caption says what the command did as it was acted out: what it removed or renamed is still named
@@ -1446,7 +1450,9 @@ impl Plugin {
         // The name and the action's label move as one block: near the bottom edge both go above the pointer
         let mut at = pos + under;
         let stack = (19.0 + 5.0 + 22.0) * size;
-        if at.y + stack + 4.0 > ctx.content_rect().bottom() {
+        // A tooltip the window shows by the pointer stays readable: the name goes above the pointer, as at the bottom edge
+        let named = Rect::from_min_size(at, vec2(64.0, 19.0) * size);
+        if at.y + stack + 4.0 > ctx.content_rect().bottom() || tooltips(ctx).iter().any(|tip| tip.intersects(named)) {
             at.y = pos.y - stack - 6.0;
         }
         tag(&painter, at, &name, colour, ink(colour), alpha, size);
@@ -1501,13 +1507,25 @@ impl Plugin {
     }
 }
 
-/// Keys drawn as a key above and to the left of the pointer's tip, clear of its name below it.
+/// Where the window shows a tooltip now.
+fn tooltips(ctx: &Context) -> Vec<Rect> {
+    ctx.memory(|memory| {
+        memory
+            .layer_ids()
+            .filter(|layer| layer.order == Order::Tooltip && memory.areas().is_visible(layer))
+            .filter_map(|layer| memory.area_rect(layer.id))
+            .collect()
+    })
+}
+
+/// Keys drawn as a key above and to the left of the pointer's tip, clear of its name below it and of the field the
+/// pointer types in (a value typed shows on the field's line, under the tip).
 fn keycap(painter: &egui::Painter, at: Pos2, keys: &str, alpha: f32) {
     let font = FontId::proportional(13.0);
     let galley = painter.layout_no_wrap(keys.to_owned(), font, Color32::WHITE);
     let size = galley.size() + vec2(14.0, 8.0);
     let screen = painter.ctx().content_rect();
-    let corner = pos2((at.x - size.x - 6.0).max(screen.left() + 2.0), (at.y - size.y - 6.0).max(screen.top() + 2.0));
+    let corner = pos2((at.x - size.x - 10.0).max(screen.left() + 2.0), (at.y - size.y - 22.0).max(screen.top() + 2.0));
     let rect = Rect::from_min_size(corner, size);
     painter.rect_filled(rect.translate(vec2(0.0, 3.0)), 5.0, Color32::from_rgb(0x0b, 0x0c, 0x0e).gamma_multiply(alpha));
     painter.rect_filled(rect, 5.0, CHIP.gamma_multiply(alpha));
