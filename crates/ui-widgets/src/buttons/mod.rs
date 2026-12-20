@@ -136,6 +136,15 @@ pub enum ActiveLook {
     /// menu: the fill and edge of [`PopupLook::Tool`](crate::style::PopupLook::Tool), open at its foot, where a menu
     /// shown with [`Menu::tab_of`](crate::menu::Menu::tab_of) joins it. TextureCraft's panel tool rows.
     Tab,
+    /// [`Tab`](Self::Tab) with more room between the glyph and its arrow. TextureCraft's list bars.
+    WideTab,
+}
+
+impl ActiveLook {
+    /// Whether a button whose menu is open stands as a tab over it.
+    pub(crate) fn is_tab(self) -> bool {
+        matches!(self, ActiveLook::Tab | ActiveLook::WideTab)
+    }
 }
 
 /// How a toggle button that shows a text label shows that it is on, where an app's labelled toggles had another on

@@ -223,8 +223,8 @@ pub struct MenuItemStyle {
     icon_bleed: f32,
     /// The edge of a row's swatch under [`PopupLook::Tool`]; `None` draws it in the row's ink.
     swatch_edge: Option<(StyleColor, CornerRadius)>,
-    /// How far a submenu's arrow reaches past its slot on each side, in points.
-    arrow_bleed: f32,
+    /// The side of a card's submenu arrow and how far it stands out of its slot, in points; `None` draws the shared icon.
+    card_arrow: Option<(f32, f32)>,
     /// How far a row's label is set below the middle of its line, in points.
     label_drop: f32,
 }
@@ -232,9 +232,11 @@ pub struct MenuItemStyle {
 /// How much of its ink an unavailable row of a card ([`PopupLook::Card`]) keeps.
 const CARD_UNAVAILABLE: f32 = 0.5;
 
-/// How far a submenu's arrow reaches past its slot on every side in a card ([`PopupLook::Card`]), in points: the larger
-/// arrow stands half of it further out.
-const CARD_ARROW_BLEED: f32 = 1.75;
+/// The side of the square a submenu's arrow is drawn in on a card ([`PopupLook::Card`]), in points.
+const CARD_ARROW_SIDE: f32 = 14.5;
+
+/// How far that arrow stands out of its slot towards the row's end, in points.
+const CARD_ARROW_OUT: f32 = 0.875;
 
 /// How far the labels of a tool row's menu ([`PopupLook::Tool`]) are set below the middle of their line, in points: their
 /// letters then stand on the middle of the icons beside them.
@@ -245,6 +247,9 @@ const TOOL_HEADING_SCALE: f32 = 0.95;
 
 /// How far the icons of a tool row's menu reach past their slot on each side, in points.
 const TOOL_ICON_BLEED: f32 = 0.5;
+
+/// How far the check of a checked row reaches past its slot in a tool menu, in points.
+const TOOL_CHECK_BLEED: f32 = 2.5;
 
 /// What a row reports.
 #[derive(Debug)]
@@ -874,7 +879,7 @@ impl Component for MenuItem<'_> {
             heading_scale: if tool { TOOL_HEADING_SCALE } else { 1.0 },
             icon_bleed: if tool { TOOL_ICON_BLEED } else { 0.0 },
             swatch_edge: tool.then(|| (cx.color(cx.tokens.color.line.control_edge), UiTokens::corner(cx.tokens.space.gap.tight))),
-            arrow_bleed: if cx.env::<PopupLook>() == PopupLook::Card { CARD_ARROW_BLEED } else { 0.0 },
+            card_arrow: (cx.env::<PopupLook>() == PopupLook::Card).then_some((CARD_ARROW_SIDE, CARD_ARROW_OUT)),
             label_drop: if tool && !key.heading { TOOL_LABEL_DROP } else { 0.0 },
         }
     }
@@ -1090,7 +1095,8 @@ impl Component for MenuItem<'_> {
             match (mark, self.swatch) {
                 (Some(Mark::Radio(true)), _) => draw.fill(&glyph::dot(square.center(), side), ink),
                 (Some(Mark::Check(MarkState::On)), _) => {
-                    draw.stroke(&glyph::check(square.expand(cx.style.icon_bleed)), if tool { StrokeWidth::Thin } else { StrokeWidth::Medium }, ink);
+                    let (bleed, width) = if tool { (TOOL_CHECK_BLEED, StrokeWidth::Thin) } else { (0.0, StrokeWidth::Medium) };
+                    draw.stroke(&glyph::check(square.expand(bleed)), width, ink);
                 }
                 (Some(Mark::Check(MarkState::Mixed)), _) => draw.stroke(&glyph::dash(square), StrokeWidth::Medium, ink),
                 (_, Some(color)) => draw.icon(square, &IconSpec::swatch(color)),
@@ -1149,9 +1155,13 @@ impl Component for MenuItem<'_> {
             // The arrow ends the row: in the end slot past the shortcuts when the row has one, else at the trailing column's end.
             let slot = Flow::new(if columns.end > 0.0 { placed.end } else { placed.trail }, rtl).take_end(side).0;
             let slot = centred(slot);
-            let bleed = cx.style.arrow_bleed;
-            let out = Vec2::new(if rtl { -bleed } else { bleed } / 2.0, 0.0);
-            draw.icon(slot.expand(bleed).translate(out), &crate::controls::disclosure::DisclosureGlyph::submenu().color(ink));
+            if let Some((side, out)) = cx.style.card_arrow {
+                let place = Rect::from_center_size(slot.center() + Vec2::new(if rtl { -out } else { out }, 0.0), Vec2::splat(side));
+                let points = crate::controls::disclosure::DisclosureGlyph::submenu_form().path(place, cx.env.direction());
+                draw.fill(&PaintShape::Polygon(points), ink);
+            } else {
+                draw.icon(slot, &crate::controls::disclosure::DisclosureGlyph::submenu().color(ink));
+            }
         } else if cx.part_if_declared(SHORTCUT).is_some()
             && let Some(keys) = self.keys(command, &level, cx.style, &cx.env)
         {
