@@ -5,12 +5,13 @@
 use craft_host::{AppInfo, Host};
 use craft_theme::TypeRole;
 use craft_ui::buttons::Button;
-use craft_ui::contract::overlay::close_popups;
+use craft_ui::contract::overlay::{PopupRegion, close_popups};
 use craft_ui::contract::{Bind, CommandSet, Entry, Role, Show as _, ShowContainer as _};
 use craft_ui::layout_components::Stack;
 use craft_ui::list::ListRow;
 use craft_ui::pickers::Select;
 use craft_ui::runtime::commands::Commands as _;
+use craft_ui::runtime::env::with_env;
 use craft_ui::testing::focus::key_release;
 use craft_ui::testing::input::{key_press, text};
 use craft_ui::testing::{Fixture, Story, StoryData, StoryOutput, trial};
@@ -871,6 +872,38 @@ fn a_list_over_its_field_uses_more_of_the_window() {
     assert!(!beside.shrink(1.0).intersects(field), "by default the list stays clear of its field: {beside:?} {field:?}");
     let (over, _) = centred_rates(true);
     assert!(over.height() > beside.height() + 1.0, "over the field the list is taller: {over:?} against {beside:?}");
+}
+
+/// The height of the open list of the thirteen rates where popups are kept to a band of the window, as an app's shell
+/// keeps them between its bars.
+fn list_height_between_bars(over: bool) -> f32 {
+    let mut fixture = Fixture::new(move |ui| {
+        let band = egui::Rect::from_min_max(egui::pos2(0.0, 80.0), egui::pos2(480.0, 340.0));
+        with_env(
+            ui,
+            |scope| {
+                scope.values.set(PopupRegion::new(Some(band)));
+            },
+            |ui| {
+                ui.add_space(200.0);
+                let entries: Vec<Entry<u8>> = RATES.iter().enumerate().map(|(at, rate)| Entry::new(at as u8, *rate)).collect();
+                let select = Select::new("Frame rate", Bind::given(0u8), &entries).lists_every_option();
+                let _ = if over { select.list_over_field().show(ui) } else { select.show(ui) };
+            },
+        );
+    });
+    fixture.window(Vec2::new(480.0, 420.0)).settle();
+    let field = *fixture.by_role(Role::COMBO_BOX).first().expect("the select");
+    fixture.click(&field).settle();
+    fixture.by_role(Role::LIST_BOX).first().expect("the open list").rect.height()
+}
+
+/// A list over its field may cover the bars of the app's shell; another list stays between them.
+#[trial]
+fn a_list_over_its_field_reaches_past_the_shells_bars() {
+    const BETWEEN_BARS: f32 = 260.0;
+    assert!(list_height_between_bars(false) <= BETWEEN_BARS, "by default the list stays between the bars");
+    assert!(list_height_between_bars(true) > BETWEEN_BARS, "over the field it takes more than the room between them");
 }
 
 /// The height of an option of the open list, as a menu's row or not, in an app whose menu rows are taller than its items.
