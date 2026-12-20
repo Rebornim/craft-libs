@@ -63,6 +63,9 @@ const BUTTON_ARROW_OUT: f32 = 1.5;
 /// The room a filled button adds between its text and its triangle, in points.
 const BUTTON_ARROW_GAP: f32 = 5.5;
 
+/// How much closer a plain text value stands to its arrow, and to the value beside it, than a box's does, in points.
+const PLAIN_CLOSER: f32 = 2.5;
+
 /// How far a filled button's text is set above the middle of its line, in points, level with the triangle.
 const BUTTON_TEXT_LIFT: f32 = 0.5;
 
@@ -255,6 +258,11 @@ impl Component for SelectFace<'_> {
         let (metrics, field) = if key.strong_arrow {
             let side = cx.tokens.space.pad.regular;
             (metrics.padding(Insets::new(side, side - BUTTON_ARROW_OUT, 0.0, 0.0)), field.more_gap(BUTTON_ARROW_GAP))
+        } else if key.quiet_ink {
+            // Plain text has no box to stand clear of: its arrow and its neighbours come closer.
+            let mut padding = metrics.padding;
+            (padding.start, padding.end) = ((padding.start - PLAIN_CLOSER / 2.0).max(0.0), (padding.end - PLAIN_CLOSER / 2.0).max(0.0));
+            (metrics.padding(padding), field.more_gap(-PLAIN_CLOSER))
         } else {
             (metrics, field)
         };
