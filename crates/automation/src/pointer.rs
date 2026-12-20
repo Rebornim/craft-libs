@@ -172,6 +172,9 @@ pub struct Work {
     pub keys: Option<Keys>,
     /// Every stop is a real step the app makes through its window: a run of the same command keeps them all.
     pub whole: bool,
+    /// The app rings each click as it gives it ([`clicked`]): the pointer's own arrival on a stop does not ring, so
+    /// no ring comes before the click or after what it clicked is gone.
+    pub rings: bool,
 }
 
 /// Keys the pointer shows beside it, in plain ASCII (`Ctrl+D`, `R + click`), and how long they stay once the command
@@ -273,6 +276,8 @@ struct Act {
     id: usize,
     command: String,
     params: Value,
+    /// The app gave its clicks for it ([`clicked`]): each rang as it was given, so it lands with no ring of its own.
+    app_clicked: bool,
     /// How many commands the request runs (a batch), shown beside the name.
     steps: usize,
     /// Which of a run of the same command this is, from 1.
@@ -336,6 +341,17 @@ impl Run {
 
 /// The answers that arrived since the last frame: which request, and its error.
 type Answers = Arc<Mutex<Vec<(usize, Option<String>)>>>;
+
+/// A mouse press the pointer shows beside it, as it shows keys.
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum Press {
+    Right,
+}
+
+/// How long after a ring of a double or triple click the next starts.
+const SECOND_RING: f64 = 0.14;
+/// How long a right click's mouse shows beside the pointer.
+const PRESS_SHOWN: f64 = 0.7;
 
 /// The pointer's state, kept and drawn by the window's context.
 #[derive(Default)]
@@ -405,6 +421,13 @@ struct Plugin {
     showing: bool,
     /// When the person last typed (a key or text the window took).
     typed: Option<f64>,
+    /// Where the person's own mouse last was in the window, as their input brings it: the window's pointer may be the
+    /// agent's.
+    person: Option<Pos2>,
+    /// Reading commands the app acts out all the same, as it shows them in the window ([`act_out_reads`]).
+    shown_reads: Vec<String>,
+    /// The mouse button the app just pressed for the pointer that is not a plain click, shown beside it until then.
+    press: Option<(Press, f64)>,
     /// How grey the stopped pointer is and how much the turning mark shows, eased.
     grey: f32,
     busy: f32,
@@ -569,7 +592,51 @@ pub fn clicked(ctx: &Context, at: Pos2) {
     ctx.with_plugin(|p: &mut Plugin| {
         p.ripples.push((at, now, 1.0));
         p.clicked = Some((at, now));
+        p.app_clicked();
     });
+}
+
+/// The app clicked `times` times in a row at `at` for the pointer (a double or triple click): a ring for each, one a
+/// moment after the other, and no words.
+pub fn clicked_times(ctx: &Context, at: Pos2, times: u8) {
+    let now = ctx.input(|i| i.time);
+    ctx.with_plugin(|p: &mut Plugin| {
+        for k in 0..times.max(1) {
+            p.ripples.push((at, now + SECOND_RING * f64::from(k), 1.0));
+        }
+        p.clicked = Some((at, now));
+        p.app_clicked();
+    });
+}
+
+/// The app pressed the right mouse button at `at` for the pointer: its ring, and a mouse with its right button filled
+/// beside the pointer a moment, as the keys show.
+pub fn right_clicked(ctx: &Context, at: Pos2) {
+    let now = ctx.input(|i| i.time);
+    ctx.with_plugin(|p: &mut Plugin| {
+        p.ripples.push((at, now, 1.0));
+        p.clicked = Some((at, now));
+        p.press = Some((Press::Right, now + PRESS_SHOWN));
+        p.app_clicked();
+    });
+}
+
+/// What the app clicked is gone (a menu closed, a view ended): its ring and light go with it, never left on what was
+/// under it.
+pub fn unring(ctx: &Context) {
+    ctx.with_plugin(|p: &mut Plugin| {
+        p.ripples.clear();
+        p.lit = None;
+        p.landed = None;
+    });
+}
+
+/// Reading commands this app acts out all the same, because it does them in the window where they show (a Find box):
+/// they are held for the pointer like any other command. They are still never refused once the person stopped the
+/// agent.
+pub fn act_out_reads(ctx: &Context, commands: &[&str]) {
+    ctx.add_plugin(Plugin::default());
+    ctx.with_plugin(|p: &mut Plugin| p.shown_reads = commands.iter().map(|command| (*command).to_owned()).collect());
 }
 
 /// Says where the command being acted out, or the one that ran last, works on screen: `work` gets its id, its
@@ -643,6 +710,19 @@ fn command(method: &str, params: &Value) -> Option<(String, Value, usize)> {
     Some((id.to_owned(), inner, 1))
 }
 
+/// A reading command the app acts out all the same ([`act_out_reads`]), with its parameters.
+fn shown_read(method: &str, params: &Value, shown: impl Fn(&str) -> bool) -> Option<(String, Value, usize)> {
+    if !matches!(method, "engine.execute" | "command" | "command.run" | "ui.menu.invoke" | "tools.call") {
+        return None;
+    }
+    let id = ["command", "id", "name"].iter().find_map(|key| params.get(*key).and_then(Value::as_str))?;
+    if !shown(id) {
+        return None;
+    }
+    let inner = params.get("params").or_else(|| params.get("arguments")).cloned().unwrap_or(Value::Null);
+    Some((id.to_owned(), inner, 1))
+}
+
 /// Whether a command only reads: its last part is a reading word alone or one that starts a longer name
 /// (`find`, `getSize`), not a word that merely begins with one (`reading`, `information`)
 fn reading_word(id: &str) -> bool {
@@ -666,8 +746,12 @@ impl Parts for (String, Value, usize) {
 /// Whether `request` may run now. A command is held until the pointer has acted it out.
 pub(crate) fn ready(request: &ControlRequest) -> bool {
     let Some(link) = &request.link else { return true };
-    let Some((command, params, steps)) = command(&request.method, &request.params) else { return true };
     let ctx = &link.ctx;
+    let shown = |id: &str| ctx.with_plugin(|p: &mut Plugin| p.shown_reads.iter().any(|read| read == id)).unwrap_or(false);
+    let Some((command, params, steps)) = command(&request.method, &request.params).or_else(|| shown_read(&request.method, &request.params, shown))
+    else {
+        return true;
+    };
     let hurry = request.deadline.is_some_and(|at| at.saturating_duration_since(craft_ui::runtime::motion::now()) < DEADLINE_MARGIN);
     let host = WindowHost::of(ctx);
     if hurry || !host.visible() {
@@ -715,6 +799,7 @@ pub(crate) fn ready(request: &ControlRequest) -> bool {
                 boxed: None,
                 after: false,
                 missed: Vec::new(),
+                app_clicked: false,
             });
             // The app says where the work is at its next frame.
             return false;
@@ -1074,6 +1159,15 @@ impl Act {
 }
 
 impl Plugin {
+    /// The command being acted out, or the one that just ran, had a click given by the app.
+    fn app_clicked(&mut self) {
+        if let Some(act) = self.act.as_mut() {
+            act.app_clicked = true;
+        } else if let Some((ran, _)) = self.ran.as_mut() {
+            ran.app_clicked = true;
+        }
+    }
+
     /// The person's own input of a frame, sorted: see [`gate`].
     fn gate(&mut self, events: &mut Vec<egui::Event>, routing: bool, now: f64) -> Gate {
         let showing = self.act.is_some() || routing;
@@ -1113,7 +1207,14 @@ impl Plugin {
                 }
                 !refuse
             }
-            Event::PointerMoved(_) | Event::PointerGone => !self.showing,
+            Event::PointerMoved(at) => {
+                self.person = Some(*at);
+                !self.showing
+            }
+            Event::PointerGone => {
+                self.person = None;
+                !self.showing
+            }
             _ => true,
         }
     }
@@ -1237,6 +1338,7 @@ impl Plugin {
             if let Some((Leg::Click(i) | Leg::Trace(i), _)) = act.legs.get(act.leg)
                 && act.places.get(*i).is_some_and(|place| !place.path.is_empty())
                 && !rung
+                && !act.work.rings
             {
                 self.ripples.push((act.from, act.leg_began, ripple));
             }
@@ -1276,7 +1378,7 @@ impl Plugin {
                 early.push((id, error));
                 continue;
             }
-            let (steps, count, on_button) = (ran.steps, ran.count, ran.lands_on_button());
+            let (steps, count, on_button, app_clicked) = (ran.steps, ran.count, ran.lands_on_button(), ran.app_clicked);
             if count > 1
                 && let Some(run) = self.run.as_mut().filter(|run| run.command == ran.command)
             {
@@ -1289,7 +1391,8 @@ impl Plugin {
             match error {
                 Some(error) => self.failed = Some((error, now)),
                 None => {
-                    self.landed = (steps > 1 || on_button).then_some((steps, now, self.pos.unwrap_or_default()));
+                    // The app's own clicks rang as they were given: after them, the ring would land on what is left there
+                    self.landed = (!app_clicked && (steps > 1 || on_button)).then_some((steps, now, self.pos.unwrap_or_default()));
                     self.landed_on = if on_button { ran.places.last().and_then(|place| place.button) } else { None };
                 }
             }
@@ -1326,7 +1429,8 @@ impl Plugin {
 
         // The eased values, as the demo has them: each moves smoothly towards its target
         // The window's pointer standing on the agent's is the agent's own input (a click or a drag it makes), not a person
-        let mouse = ctx.pointer_hover_pos().filter(|at| at.distance(pos) > 2.0).map(|at| at.distance(pos + vec2(8.0, 14.0)));
+        // Only the person's own mouse: the window's pointer is the agent's while it clicks and types
+        let mouse = self.person.filter(|at| at.distance(pos) > 2.0).map(|at| at.distance(pos + vec2(8.0, 14.0)));
         let near = match mouse {
             Some(distance) if distance < NEAR => 1.0 - (0.15 + 0.35 * distance / NEAR),
             _ => 0.0,
@@ -1373,6 +1477,10 @@ impl Plugin {
             painter.rect_stroke(drawn.shrink(0.5), 0.0, Stroke::new(1.2, accent.gamma_multiply(0.95)), egui::StrokeKind::Middle);
         }
         for (at, began, size) in &self.ripples {
+            // A second click's ring starts a moment after the first's
+            if *began > now {
+                continue;
+            }
             let k = ((now - began) / RIPPLE).clamp(0.0, 1.0) as f32;
             painter.circle_stroke(
                 *at,
@@ -1504,6 +1612,13 @@ impl Plugin {
             let painter = ctx.layer_painter(LayerId::new(Order::Debug, Id::unique("craft_agent_pointer")));
             keycap(&painter, pos, keys, (1.0 - self.near) * (1.0 - self.behind));
         }
+        if self.press.is_some_and(|(_, until)| now > until) {
+            self.press = None;
+        }
+        if let Some((Press::Right, _)) = self.press {
+            let painter = ctx.layer_painter(LayerId::new(Order::Debug, Id::unique("craft_agent_pointer")));
+            mouse(&painter, pos, (1.0 - self.near) * (1.0 - self.behind));
+        }
     }
 }
 
@@ -1531,6 +1646,24 @@ fn keycap(painter: &egui::Painter, at: Pos2, keys: &str, alpha: f32) {
     painter.rect_filled(rect, 5.0, CHIP.gamma_multiply(alpha));
     painter.rect_stroke(rect, 5.0, Stroke::new(1.2, Color32::from_rgb(0x8a, 0x8d, 0x93).gamma_multiply(alpha)), egui::StrokeKind::Inside);
     painter.galley(rect.min + vec2(7.0, 4.0), galley, Color32::WHITE.gamma_multiply(alpha));
+}
+
+/// A mouse with its right button filled, above and to the left of the pointer's tip where keys show: a right click,
+/// with no words.
+fn mouse(painter: &egui::Painter, at: Pos2, alpha: f32) {
+    let size = vec2(18.0, 26.0);
+    let screen = painter.ctx().content_rect();
+    let corner = pos2((at.x - size.x - 12.0).max(screen.left() + 2.0), (at.y - size.y - 22.0).max(screen.top() + 2.0));
+    let body = Rect::from_min_size(corner, size);
+    let edge = Stroke::new(1.4, Color32::WHITE.gamma_multiply(alpha));
+    painter.rect_filled(body.translate(vec2(0.0, 2.0)), 9.0, Color32::from_rgb(0x0b, 0x0c, 0x0e).gamma_multiply(alpha));
+    painter.rect_filled(body, 9.0, CHIP.gamma_multiply(alpha));
+    // The right button, filled, above the line across the mouse and right of the line down its middle
+    let right = Rect::from_min_max(pos2(body.center().x, body.top()), pos2(body.right(), body.top() + size.y * 0.42));
+    painter.rect_filled(right, egui::CornerRadius { ne: 9, ..egui::CornerRadius::ZERO }, Color32::WHITE.gamma_multiply(alpha));
+    painter.rect_stroke(body, 9.0, edge, egui::StrokeKind::Inside);
+    painter.line_segment([pos2(body.left(), right.bottom()), pos2(body.right(), right.bottom())], edge);
+    painter.line_segment([pos2(body.center().x, body.top()), pos2(body.center().x, right.bottom())], edge);
 }
 
 /// Text in plain ASCII, as every font the pointer may draw with has it: typographic marks become their plain forms
