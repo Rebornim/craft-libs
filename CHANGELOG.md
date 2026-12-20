@@ -332,7 +332,8 @@ All crates share the workspace version. See [the versioning policy](docs/version
   its field slide over it.
 - `ChosenOption::Tint` marks the chosen option with a quiet accent tint in a hairline; that option and the one under the
   pointer read in the strongest ink.
-- `PresetPicker::browser_height` sets how high a picker's popover shows its presets. `ScrollBarRest::Pointed` draws a
+- `PresetPicker::browser_height` sets how high a picker's popover shows its presets, past the dropdown's share
+  of the window if need be. `ScrollBarRest::Pointed` draws a
   collection's bar at the popup's edge only while the pointer is over the rows. `BlendPair::list_width` sets the least
   width of the open mode list.
 - A picker under `ScrollBarRest::Pointed` keeps a little room under its presets, and its bar shows while the pointer is
