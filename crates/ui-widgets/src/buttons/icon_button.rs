@@ -372,7 +372,7 @@ impl Component for IconButton<'_> {
                     let points = DisclosureGlyph::dropdown_form().path(arrow_rect, cx.env.direction());
                     draw.stroke(&PaintShape::Path(points), StrokeWidth::Thin, ink);
                 }
-                DropdownArrow::Triangle => {
+                DropdownArrow::Triangle | DropdownArrow::Strong => {
                     let points = DisclosureGlyph::new(1.0).path(arrow_rect, cx.env.direction());
                     draw.fill(&PaintShape::Polygon(points), ink);
                 }

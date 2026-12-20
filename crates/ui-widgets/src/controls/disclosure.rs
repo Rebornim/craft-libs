@@ -22,6 +22,9 @@ const ARROW_DEPTH: f32 = 0.35;
 /// The disclosure triangle's base and depth, as shares of the glyph rect's side.
 const TRIANGLE_BASE: f32 = 0.52;
 const TRIANGLE_DEPTH: f32 = 0.31;
+/// The base and depth of a filled button's triangle, as shares of the glyph rect's side.
+const BUTTON_BASE: f32 = 0.65;
+const BUTTON_DEPTH: f32 = 0.42;
 
 /// Which arrow a [`DisclosureGlyph`] draws.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, crate::contract::MemoProps)]
@@ -34,6 +37,8 @@ pub enum ArrowForm {
     Submenu,
     /// The stroked chevron after the text of a field, a picker or a button that opens a menu.
     Dropdown,
+    /// The large filled triangle of a button that shows a value and opens its list, in the button's own ink.
+    Button,
 }
 
 /// Which arrow a field or a picker shows after its text ([`DisclosureGlyph::dropdown_of`]). An app sets it once at its
@@ -47,6 +52,8 @@ pub enum DropdownArrow {
     Chevron,
     /// The small filled triangle pointing down, the disclosure triangle opened: PdfCraft's fields and pickers.
     Triangle,
+    /// A larger filled triangle pointing down, as strong as the text beside it: a filled dropdown button's.
+    Strong,
 }
 
 /// The arrow every component shows for something that opens or unfolds. The disclosure is a filled triangle that
@@ -71,6 +78,8 @@ pub struct DisclosureGlyph {
 const DROPDOWN: DisclosureGlyph = DisclosureGlyph::dropdown_form();
 /// The arrow of a field or picker under [`DropdownArrow::Triangle`]: the small filled triangle pointing down.
 const DROPDOWN_TRIANGLE: DisclosureGlyph = DisclosureGlyph::new(1.0);
+/// The arrow of a field or picker under [`DropdownArrow::Strong`]: the large filled triangle pointing down.
+const DROPDOWN_STRONG: DisclosureGlyph = DisclosureGlyph { form: ArrowForm::Button, ..DisclosureGlyph::new(1.0) };
 /// The arrow of a button that opens a menu.
 const MENU_BUTTON: DisclosureGlyph =
     DisclosureGlyph { open: 1.0, form: ArrowForm::Dropdown, stroke: StrokeWidth::Medium, turn: DisclosureTurn::Down };
@@ -120,6 +129,7 @@ impl DisclosureGlyph {
         match arrow {
             DropdownArrow::Chevron => crate::primitives::IconSpec::glyph(&DROPDOWN),
             DropdownArrow::Triangle => crate::primitives::IconSpec::glyph(&DROPDOWN_TRIANGLE),
+            DropdownArrow::Strong => crate::primitives::IconSpec::glyph(&DROPDOWN_STRONG),
         }
     }
 
@@ -146,7 +156,11 @@ impl DisclosureGlyph {
         let flip = if rtl { -1.0 } else { 1.0 };
         let center = rect.center();
         let points: [Vec2; 3] = if self.filled() {
-            let (base, depth) = if self.form == ArrowForm::Submenu { (ARROW_BASE, ARROW_DEPTH) } else { (TRIANGLE_BASE, TRIANGLE_DEPTH) };
+            let (base, depth) = match self.form {
+                ArrowForm::Submenu => (ARROW_BASE, ARROW_DEPTH),
+                ArrowForm::Button => (BUTTON_BASE, BUTTON_DEPTH),
+                ArrowForm::Disclosure | ArrowForm::Dropdown => (TRIANGLE_BASE, TRIANGLE_DEPTH),
+            };
             let (half, depth) = (side * base / 2.0, side * depth / 2.0);
             [Vec2::new(-depth, -half), Vec2::new(depth, 0.0), Vec2::new(-depth, half)]
         } else {
@@ -171,10 +185,10 @@ impl DisclosureGlyph {
     }
 
     /// The glyph's colour: the muted text colour in the place of the normal one. A state that recolours the ink (a
-    /// disabled control, a selected row, text on a fill) keeps its colour. The submenu arrow reads in its row's text
-    /// colour.
+    /// disabled control, a selected row, text on a fill) keeps its colour. The submenu arrow and a filled button's read in
+    /// the text colour beside them.
     fn tone(&self, tokens: &UiTokens, ink: Color32) -> Color32 {
-        let quiet = self.form != ArrowForm::Submenu;
+        let quiet = !matches!(self.form, ArrowForm::Submenu | ArrowForm::Button);
         if quiet && ink == ink_color(tokens, crate::style::Ink::OnPanel) { rgba_color(tokens.color.text.muted) } else { ink }
     }
 }

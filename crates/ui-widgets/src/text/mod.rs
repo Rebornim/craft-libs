@@ -98,6 +98,13 @@ impl FieldStyle {
         self
     }
 
+    /// The style with `more` points between the text and its adornments.
+    #[must_use]
+    pub(crate) fn more_gap(mut self, more: f32) -> FieldStyle {
+        self.metrics = self.metrics.gap(self.metrics.gap + more);
+        self
+    }
+
     /// The style with its glyph adornments `side` points square: a select's mark at the icon size.
     #[must_use]
     pub(crate) fn glyph_side(mut self, side: f32) -> FieldStyle {

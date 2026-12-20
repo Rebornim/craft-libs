@@ -110,7 +110,7 @@ impl SelectLook {
 
     /// The arrow a filled face carries whatever the scope's: the filled triangle.
     fn arrow(self) -> Option<DropdownArrow> {
-        matches!(self, SelectLook::Button).then_some(DropdownArrow::Triangle)
+        matches!(self, SelectLook::Button).then_some(DropdownArrow::Strong)
     }
 
     /// The type role of the face's text.

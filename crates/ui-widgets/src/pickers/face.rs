@@ -57,8 +57,8 @@ pub enum FaceKind {
     Card,
 }
 
-/// How far the arrow a look sets in place of the scope's reaches past its place on each side, in points.
-const BUTTON_ARROW_BLEED: f32 = 4.5;
+/// The room a filled button adds between its text and its triangle, in points.
+const BUTTON_ARROW_GAP: f32 = 3.0;
 
 /// The closed box of a picker: `text` elided to the room left of a trailing chevron. The box is as wide as the text
 /// and the chevron need, at least a field wide; a [fitted](SelectFace::fit) box is at most a field wide and has no
@@ -246,7 +246,12 @@ impl Component for SelectFace<'_> {
             metrics
         };
         // The face of a filled button keeps a push button's room at its sides.
-        let metrics = if key.strong_arrow { metrics.padding(Insets::horizontal(cx.tokens.space.pad.regular)) } else { metrics };
+        let (metrics, field) = if key.strong_arrow {
+            let side = cx.tokens.space.pad.regular;
+            (metrics.padding(Insets::new(side, side - cx.tokens.stroke.thin, 0.0, 0.0)), field.more_gap(BUTTON_ARROW_GAP))
+        } else {
+            (metrics, field)
+        };
         let off = cx.color(cx.tokens.color.text.disabled);
         let (ink, muted) = (cx.ink(Ink::OnPanel), cx.color(cx.tokens.color.text.faint));
         let caption = cx.color(cx.tokens.color.text.muted);
@@ -359,9 +364,7 @@ impl Component for SelectFace<'_> {
             }
         }
         if let (Some(rect), Some(chevron)) = (placed.trailing.first(), trailing.first()) {
-            // The triangle of a filled button fills more of its place than a field's arrow.
-            let rect = if self.arrow.is_some() { rect.expand(BUTTON_ARROW_BLEED) } else { *rect };
-            chevron.paint(ui, rect, cx.resolve(&cx.style.chevron.color), look.role);
+            chevron.paint(ui, *rect, cx.resolve(&cx.style.chevron.color), look.role);
         }
     }
 
