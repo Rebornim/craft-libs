@@ -21,8 +21,8 @@ pub use detail_text::{DetailText, DetailTextStyle};
 pub use hex::{HexCodec, HexField, HexPrefix, HexShorthand};
 pub use linked::{LinkMode, LinkedFields, LinkedFieldsStyle, LinkedLayout, LinkedOutput, LinkedWords, follow_equal, follow_ratio, link_toggle};
 pub use number::{
-    NamedOr, NumberEnter, NumberField, NumberFit, NumberKeys, NumberLook, NumberName, NumberOutput, NumberPick, NumberPrecision, NumberStepper,
-    NumberStyle, NumberValue, PopupSliderEscape, PopupSliderPlace, PresetClick, RangeAlert, StepArrows, UnitPlacement,
+    InlineInk, NamedOr, NumberEnter, NumberField, NumberFit, NumberKeys, NumberLook, NumberName, NumberOutput, NumberPick, NumberPrecision,
+    NumberStepper, NumberStyle, NumberValue, PopupSliderEscape, PopupSliderPlace, PresetClick, RangeAlert, StepArrows, UnitPlacement,
 };
 pub use selectable_text::{SelectableStyle, SelectableText};
 pub use text_field::TextField;
@@ -79,6 +79,13 @@ impl FieldStyle {
         let off = cx.color(cx.tokens.color.text.disabled);
         let glyph = IconLook::new(control.icon, Stateful::new(ink).off(States::new(ink, ink, ink, off)));
         FieldStyle { surface: cx.field(), metrics, glyph, button: cx.control_of(ControlSize::Sm).height }
+    }
+
+    /// The style with `gap` between the text and its glyph adornments.
+    #[must_use]
+    pub(crate) fn glyph_gap(mut self, gap: f32) -> FieldStyle {
+        self.metrics = self.metrics.gap(gap);
+        self
     }
 
     /// The style with its glyph adornments `side` points square: a select's mark at the icon size.

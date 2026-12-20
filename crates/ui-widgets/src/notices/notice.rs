@@ -790,6 +790,7 @@ impl Component for Notice<'_> {
         let faint = cx.color(text.faint);
         let feature = key.layout == NoticeLayout::Centred && cx.env::<EmptyStateLook>() == EmptyStateLook::Feature;
         let window = key.layout == NoticeLayout::Card && cx.env::<NoticeCardLook>() == NoticeCardLook::Window;
+        let compact = key.layout == NoticeLayout::Card && cx.env::<super::toasts::CardFit>() == super::toasts::CardFit::Toast;
         let (title, message, detail, surface, padding, stack) = match key.layout {
             NoticeLayout::Inline | NoticeLayout::Line => (
                 TextLook::new(TypeRole::BodyStrong, stateful(tone)),
@@ -824,13 +825,15 @@ impl Component for Notice<'_> {
                 let colors = &cx.tokens.color;
                 let fill = if toast { cx.color(colors.surface.inverse) } else { StyleColor(cx.surface(SurfaceKind::Floating).fill) };
                 let normal = if toast { cx.color(colors.text.on_inverse) } else { normal };
-                let mut surface =
-                    SurfaceLook::new(Stateful::new(fill)).kind(SurfaceKind::Floating).radius(UiTokens::corner(cx.tokens.shape.radius.surface));
+                let radius = cx.tokens.shape.radius.surface * if compact { 2.0 } else { 1.0 };
+                let mut surface = SurfaceLook::new(Stateful::new(fill)).kind(SurfaceKind::Floating).radius(UiTokens::corner(radius));
                 // A card of a status tone carries the tone on its edge and title; a neutral card keeps the surface's edge.
                 let title = if key.tone == Tone::Neutral {
                     normal
                 } else {
-                    surface = surface.border(stateful(tone), cx.tokens.stroke.thin).border_replaces_edge();
+                    // The accent's ink is lightened to read as text, which an edge need not be
+                    let edge = if compact && key.tone == Tone::Accent { cx.color(colors.accent.indicator) } else { tone };
+                    surface = surface.border(stateful(edge), cx.tokens.stroke.thin).border_replaces_edge();
                     // Tone text is tuned for the ordinary surfaces, not the inverse one.
                     if toast { normal } else { tone }
                 };
@@ -839,7 +842,13 @@ impl Component for Notice<'_> {
                     TextLook::new(TypeRole::Body, stateful(normal)),
                     TextLook::new(TypeRole::Body, stateful(normal)),
                     surface,
-                    Insets::uniform(if window { cx.tokens.space.pad.control } else { cx.tokens.space.pad.regular }),
+                    if compact {
+                        let edge = cx.tokens.stroke.thin;
+                        let (sides, ends) = (cx.tokens.space.pad.segment + edge, cx.tokens.space.pad.control + edge);
+                        Insets::new(sides, sides, ends, ends)
+                    } else {
+                        Insets::uniform(if window { cx.tokens.space.pad.control } else { cx.tokens.space.pad.regular })
+                    },
                     cx.tokens.space.gap.stack,
                 )
             }

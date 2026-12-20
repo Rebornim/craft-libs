@@ -3,7 +3,8 @@
 use craft_behavior::{ColumnKey, DisplayOrder, ItemSource, Selection};
 use craft_keymap::Mods;
 use craft_ui::contract::{BodyCx, MemoKey, MemoProps, OpenChange, Revision, SweepApply, Tracked};
-use craft_ui::list::{ThumbTarget, tree_steps};
+use craft_ui::list::{RowDress, ThumbTarget, TreeIndent, tree_steps};
+use craft_ui::runtime::env::Env;
 use std::borrow::Cow;
 use std::collections::HashMap;
 use std::hash::Hash;
@@ -89,6 +90,8 @@ impl<Id: Clone + Eq + Hash> RowsModel<Id> {
 pub(in crate::ui::panel) struct LayerRows<'t, T: LayerTree> {
     tree: &'t T,
     model: Arc<RowsModel<T::Id>>,
+    /// The host's tree step where the rows wear the soft dress, whose eyes move in with them
+    soft: Option<TreeIndent>,
 }
 
 impl<'t, T: LayerTree> LayerRows<'t, T> {
@@ -100,7 +103,14 @@ impl<'t, T: LayerTree> LayerRows<'t, T> {
         // The low half of the key's hash tells the list when the order changed.
         let revision = MemoKey::of(&key) as u64;
         let model = cx.derived(&key, || RowsModel::walk(&**tree, filter, opened, revision));
-        LayerRows { tree: &**tree, model }
+        LayerRows { tree: &**tree, model, soft: None }
+    }
+
+    /// The rows in the dress and at the tree step `ui` sets.
+    pub(in crate::ui::panel) fn dressed(mut self, ui: &egui::Ui) -> Self {
+        let env = Env::of(ui);
+        self.soft = (env.get::<RowDress>() == RowDress::Soft).then(|| env.get::<TreeIndent>());
+        self
     }
 
     pub(in crate::ui::panel) fn rows(&self) -> &[DisplayRow<T::Id>] {
@@ -200,6 +210,10 @@ impl<T: LayerTree> ItemSource<LayerRowKey<T::Id>> for LayerRows<'_, T> {
 
     fn sub_row(&self, at: usize) -> Option<usize> {
         self.model.rows[at].sub_steps
+    }
+
+    fn toggle_inset(&self, at: usize, step: f32) -> f32 {
+        self.soft.map_or(0.0, |set| self.model.rows[at].paint_depth as f32 * set.or(step))
     }
 }
 

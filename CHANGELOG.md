@@ -4,6 +4,47 @@ All crates share the workspace version. See [the versioning policy](docs/version
 
 ## Unreleased
 
+### craft-ui: property sheet looks
+
+Opt-in looks for a property sheet. Every default stays as it was.
+
+- `HeaderStrength::{Sheet, Capitals, CapitalsRow, Plain}` and `Section::ruled_header`: a section on a deep band across the
+  panel with its chevron at the end edge, two headings in capitals and a plain one. `BandFill::Deep` paints the band, as
+  far past the rows as `BandReach` says.
+- `DisclosureLook::Chevron` draws a `Disclosure` as a dropdown's arrow. `Disclosure::part` splits it into its button and
+  its arrow, for a header that shows them apart.
+- `KnobLook::Ring` draws a slider's knob as a hollow ring on a finer track.
+- `NumberLook::{PlainFlush, PlainStrong}` end a value at the row's very end, the second in the emphasised body text, and
+  let an inline `SliderField` shrink, so its label stays beside it. `StackedSliderLook::Close` brings a stacked field's
+  slider up to its caption.
+- `SliderValueRoom` gives the flush values of a panel one room, so all its sliders end at one place.
+- `ChoiceLook::{Button, Outline}`: smaller check boxes and radio buttons, filled as a button or outlined in a quiet ink.
+### craft-ui: a quiet accent
+
+Opt-in looks for an app whose accent stays on edges and tints. Every default stays as it was.
+
+- `ActiveLook::Tint`: a button that is on lies on a tint of the accent with its glyph in the normal ink, a `Segmented`
+  strip of words shares one box, and a switch that is off rests on the control fill.
+- `InlineInk::Normal`: the number on a row reads in the row's own ink.
+- `ScrollBarRest::Hidden`: no scroll bar until the pointer is over it.
+- `Overrides::text_size`: the text-size step of a scope.
+- TextureCraft's disabled text stands halfway between the text and the panel.
+
+### craft-ui: a compact passing toast
+
+- `PassingToast::Compact`, an opt-in look: a passing toast is a small card in the panel's colours, edged in its tone, with
+  its text alone, a text step larger. It leaves by its timeout. A toast with no timeout or with progress keeps its close glyph, and a decision
+  card is unchanged.
+### craft-ui-widgets, craft-layers: softer layer rows
+
+- `list::ThumbAir` sets how much height a row keeps free round its thumbnail, and `ListRow::extra_thumb_mark` shows a
+  small unframed mark in a thumbnail's place. `LayersPanel::quiet_mask_slot` draws the empty mask slot as one.
+- `list::RowDress::Soft` gives a layer's rows rounded thumbnails, guide lines, eyes that are set in with their row and a
+  lighter ground on every second row, over a strip of the panel. The default dress is unchanged.
+  `ItemSource::toggle_inset` tells a collection where such a row draws its toggle cells, so a press finds them there.
+- `SelectLook::RowText` and `NumberField::text_figures`: `BlendArrangement::StackedText` sets its mode and its percent
+  as text, with a small arrow close to the mode; in the soft dress the two stand as close as lines of text.
+
 ### craft-audio: check a WAV file from its header alone
 
 - `wav_range::probe_header(source)` reads a RIFF/WAVE header without loading sample data: the file header, chunk headers

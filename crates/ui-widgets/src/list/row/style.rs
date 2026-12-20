@@ -58,6 +58,10 @@ pub struct ListRowStyle {
     pub(super) toggle_box_fill: StyleColor,
     /// The frame at the edge of each thumbnail's slot, around its picture: `line.frame`, `stroke.thin` wide.
     pub(super) thumb_frame: StyleColor,
+    /// The strip under a row in the soft dress.
+    pub(super) foot: StyleColor,
+    /// The edge of a targeted thumbnail in the soft dress.
+    pub(super) thumb_target: StyleColor,
     /// The rule of a separator row and its room, as a menu's separator has.
     pub(super) separator: SeparatorRule,
     /// A job card's fill ([`ProgressLayout::Card`](super::ProgressLayout::Card)), which it paints under the room it
@@ -201,6 +205,12 @@ impl TreeIndent {
     pub const fn step(self) -> f32 {
         self.0
     }
+
+    /// The step in use, where a tree's own is `own`. A host's step must be a real length: `+inf` would make a depth-0
+    /// row's `0 * step` a NaN and fail every fit.
+    pub fn or(self, own: f32) -> f32 {
+        if self.0.is_finite() && self.0 > 0.0 { self.0 } else { own }
+    }
 }
 
 impl std::hash::Hash for TreeIndent {
@@ -208,6 +218,38 @@ impl std::hash::Hash for TreeIndent {
         // (a length folded into the style key by its bits: `f32` has no `Hash` of its own)
         std::hash::Hash::hash(&self.0.to_bits(), state);
     }
+}
+
+/// How a layer's row (`ListRow::layer`) dresses its parts. A host sets it on the scope of a list (`with_env`).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, crate::runtime::env::EnvValue, crate::contract::MemoProps)]
+#[env(style)]
+#[non_exhaustive]
+pub enum RowDress {
+    /// Square framed thumbnails, toggle cells filled edge to edge at the row's start, and rows on one ground.
+    #[default]
+    Standard,
+    /// Rounded thumbnails edged as a button, the targeted one in the accent; a filled toggle as a small rounded chip that
+    /// indents with its row; guide lines from a group to its rows; and every second row a step lighter.
+    Soft,
+}
+
+/// How much of the hover tint every second row of the soft dress shows at rest.
+const SOFT_STRIPE: f32 = 0.45;
+/// The size of a soft row's label beside the body text, so a layer's name leads its row.
+pub(super) const SOFT_LABEL_SCALE: f32 = 12.5 / 12.0;
+/// The size of a soft row's detail line beside a caption.
+pub(super) const SOFT_DETAIL_SCALE: f32 = 10.0 / 11.0;
+/// How much of the faint ink a soft row's detail line shows over the panel.
+const SOFT_DETAIL: f32 = 0.78;
+
+/// Whether a row wears the soft dress: a `layer`'s row of a scope that sets it, not the options of a menu it opens.
+pub(super) fn soft_dress(cx: &StyleCx<'_>, layer: bool) -> bool {
+    layer && cx.env::<RowDress>() == RowDress::Soft
+}
+
+/// The ink of a soft row's detail line.
+pub(super) fn soft_detail(cx: &StyleCx<'_>) -> Rgba {
+    over(cx.tokens.color.text.faint.faded(SOFT_DETAIL), cx.tokens.color.surface.panel)
 }
 
 /// What the row fill depends on.
@@ -224,7 +266,13 @@ pub(super) struct FillKey {
 pub(super) fn fill_of(cx: &StyleCx<'_>, key: FillKey) -> Stateful<StyleColor> {
     let state = &cx.tokens.color.state;
     let clear = Rgba::TRANSPARENT;
-    let rest = if key.striped { state.stripe } else { clear };
+    let soft = soft_dress(cx, key.layer);
+    let rest = match () {
+        _ if soft && key.striped => over(state.hover.faded(SOFT_STRIPE), cx.tokens.color.surface.page),
+        _ if soft => cx.tokens.color.surface.page,
+        _ if key.striped => state.stripe,
+        _ => clear,
+    };
     // A host's tint (`HoverTint`) stands in for the theme's hover token on the scope it set it on; `None` keeps the token.
     let hover = match cx.env::<HoverTint>().0 {
         Some(tint) => Rgba(tint.0.to_array()),
@@ -233,7 +281,13 @@ pub(super) fn fill_of(cx: &StyleCx<'_>, key: FillKey) -> Stateful<StyleColor> {
     let c = |rgba: Rgba| cx.color(rgba);
     // `over` keeps the alpha of what is under it, so over a clear rest the tint is the token itself.
     let tinted = if rest.a() == 0 { hover } else { over(hover, rest) };
-    let pressed = if rest.a() == 0 { state.pressed } else { over(state.pressed, rest) };
+    let pressed = if soft {
+        tinted
+    } else if rest.a() == 0 {
+        state.pressed
+    } else {
+        over(state.pressed, rest)
+    };
     // A host's tint (`SelectedTint`) lies over the selection's fills on the scope it set it on; `None` keeps them.
     let selection = |token: Rgba| match cx.env::<SelectedTint>().0 {
         Some(tint) => over(Rgba(tint.0.to_srgba_unmultiplied()), token),
@@ -415,4 +469,21 @@ pub(super) fn row_ink_of(cx: &StyleCx<'_>, base: StyleColor, form: RowForm) -> S
         );
     }
     ink
+}
+
+/// The height a row keeps free above and below its thumbnail together, in whole points: 0, the default, keeps the size
+/// set's own.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, crate::runtime::env::EnvValue, crate::contract::MemoProps)]
+#[env(style)]
+pub struct ThumbAir(u16);
+
+impl ThumbAir {
+    /// `points` points free.
+    pub const fn new(points: u16) -> Self {
+        ThumbAir(points)
+    }
+
+    pub(crate) fn points(self) -> f32 {
+        f32::from(self.0)
+    }
 }
