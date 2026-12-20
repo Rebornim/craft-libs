@@ -30,6 +30,9 @@ use egui::{CornerRadius, Pos2, Rect, Vec2};
 /// The room above and under a group's title in its options' own size, together, in points.
 const CAPTION_HEAD_AIR: f32 = 1.5;
 
+/// How far a group's title is moved in its line, in points: up over the options of a list, down over the tiles of a grid.
+const TITLE_DROP: f32 = 0.5;
+
 pub(super) const TOGGLE: PartKey = PartKey::new("toggle");
 pub(super) const TEXT_CELL: PartKey = PartKey::new("text-cell");
 pub(super) const TOGGLE_CELL: PartKey = PartKey::new("toggle-cell");
@@ -121,6 +124,7 @@ impl Component for ListRow<'_> {
         if key.caption_head && role != TypeRole::Caption {
             sizes.pad = 0.0;
             sizes.row = sizes.label_line + CAPTION_HEAD_AIR;
+            sizes.label_drop = -TITLE_DROP;
         }
         // Tinted options in menu rows keep a push button's room beside their label.
         if form == RowForm::Option && key.rows == RowHeight::Menu && cx.env::<ChosenOption>() == ChosenOption::Tint && !key.caption_head {
@@ -129,6 +133,7 @@ impl Component for ListRow<'_> {
         // A plain title stands just inside the tiles it heads.
         if key.still {
             sizes.pad = tokens.space.gap.inline - tokens.stroke.thin;
+            sizes.label_drop = TITLE_DROP;
         }
         let muted = match key.ink {
             RowInk::Dimmed => text.faint,

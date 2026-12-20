@@ -292,7 +292,7 @@ impl AroundPicture {
 const WHOLE_NAME_SCALE: f32 = 0.95;
 
 /// From the picture to the tile's side under [`TilePick::Tile`], in points.
-const WHOLE_SIDE: f32 = 6.75;
+const WHOLE_SIDE: f32 = 6.833;
 
 /// The height of the name's band under [`TilePick::Tile`], in points: the second line's descent ends in the gap below.
 const WHOLE_BAND: f32 = 24.0;
@@ -1151,7 +1151,7 @@ impl Component for Tile<'_> {
     fn style(cx: &StyleCx<'_>, key: TileStyleKey) -> TileStyle {
         let tokens = cx.tokens;
         let colors = &tokens.color;
-        let (state, text) = (&colors.state, &colors.text);
+        let text = &colors.text;
         let clear = Rgba::TRANSPARENT;
         let c = |rgba: Rgba| cx.color(rgba);
         let ring = ring_stands_off(key.picture_edge, key.action_place);
@@ -1161,43 +1161,7 @@ impl Component for Tile<'_> {
         // are rings around the picture; only a card has a fill of its own.
         let filled = key.picture_edge == PictureEdge::Fill;
         let picked_whole = picks_whole(cx, &key);
-        let fill = if key.action_place == TileActionPlace::Band || filled {
-            Stateful::new(c(clear)).off(States::new(c(clear), c(state.hover), c(state.pressed), c(clear))).on(States::new(
-                c(state.selected),
-                c(state.selected_hover),
-                c(state.selected),
-                c(state.selected),
-            ))
-        } else if key.card && key.card_text == CardText::Source {
-            // A source card lies flat on the surface under it and rises to the raised surface under the pointer, the
-            // ground its accent glyph is paired with.
-            let (rest, raised) = (c(clear), c(colors.surface.raised));
-            Stateful::new(rest).off(States::new(rest, raised, raised, rest)).on(States::new(raised, raised, raised, raised))
-        } else if key.card && key.card_text == CardText::Page {
-            // A page card lies flat on the surface under it.
-            let (rest, hover, pressed) = (c(clear), c(state.hover), c(state.pressed));
-            Stateful::new(rest).off(States::new(rest, hover, pressed, rest)).on(States::new(hover, hover, pressed, hover))
-        } else if key.card && key.card_text == CardText::PageTile {
-            // A page card on a tile: a veil of the scrim darkens the surface under it at rest.
-            let (rest, hover, pressed) = (c(colors.surface.scrim.faded(Opacity::TINT)), c(state.hover), c(state.pressed));
-            Stateful::new(rest).off(States::new(rest, hover, pressed, rest)).on(States::new(hover, hover, pressed, hover))
-        } else if picked_whole {
-            let (rest, hover, pressed) = (c(clear), c(state.hover), c(state.pressed));
-            Stateful::new(rest).off(States::new(rest, hover, pressed, rest)).on(States::new(rest, hover, pressed, rest))
-        } else if key.card {
-            let raised = colors.surface.raised;
-            let (rest, hover, pressed) = (c(raised), c(over(state.hover, raised)), c(over(state.pressed, raised)));
-            let on = if key.flat_thumbnail {
-                let selected = c(over(state.selected, raised));
-                let selected_hover = c(over(state.selected_hover, raised));
-                States::new(selected, selected_hover, pressed, selected)
-            } else {
-                States::new(rest, hover, pressed, rest)
-            };
-            Stateful::new(rest).off(States::new(rest, hover, pressed, rest)).on(on)
-        } else {
-            Stateful::new(c(clear))
-        };
+        let fill = tile_fill(cx, &key, picked_whole);
         let framed = key.picture_edge == PictureEdge::Framed;
         let (line, accent) = (c(if framed { colors.line.frame } else { clear }), c(colors.accent.indicator));
         // A framed band tile keeps the frame line round its picture in every state: the whole tile shows the selection
@@ -1669,6 +1633,51 @@ impl Component for Tile<'_> {
 /// Whether a tile of `key` shows its pick round the whole tile ([`TilePick::Tile`]).
 fn picks_whole(cx: &StyleCx<'_>, key: &TileStyleKey) -> bool {
     !key.card && key.picture_edge == PictureEdge::Open && key.action_place != TileActionPlace::Band && cx.env::<TilePick>() == TilePick::Tile
+}
+
+/// The fill of a whole tile: the collection's selection fill on band and filled tiles, a card's own, else none.
+fn tile_fill(cx: &StyleCx<'_>, key: &TileStyleKey, picked_whole: bool) -> Stateful<StyleColor> {
+    let colors = &cx.tokens.color;
+    let (state, clear) = (&colors.state, Rgba::TRANSPARENT);
+    let c = |rgba: Rgba| cx.color(rgba);
+    let filled = key.picture_edge == PictureEdge::Fill;
+    if key.action_place == TileActionPlace::Band || filled {
+        Stateful::new(c(clear)).off(States::new(c(clear), c(state.hover), c(state.pressed), c(clear))).on(States::new(
+            c(state.selected),
+            c(state.selected_hover),
+            c(state.selected),
+            c(state.selected),
+        ))
+    } else if key.card && key.card_text == CardText::Source {
+        // A source card lies flat on the surface under it and rises to the raised surface under the pointer, the
+        // ground its accent glyph is paired with.
+        let (rest, raised) = (c(clear), c(colors.surface.raised));
+        Stateful::new(rest).off(States::new(rest, raised, raised, rest)).on(States::new(raised, raised, raised, raised))
+    } else if key.card && key.card_text == CardText::Page {
+        // A page card lies flat on the surface under it.
+        let (rest, hover, pressed) = (c(clear), c(state.hover), c(state.pressed));
+        Stateful::new(rest).off(States::new(rest, hover, pressed, rest)).on(States::new(hover, hover, pressed, hover))
+    } else if key.card && key.card_text == CardText::PageTile {
+        // A page card on a tile: a veil of the scrim darkens the surface under it at rest.
+        let (rest, hover, pressed) = (c(colors.surface.scrim.faded(Opacity::TINT)), c(state.hover), c(state.pressed));
+        Stateful::new(rest).off(States::new(rest, hover, pressed, rest)).on(States::new(hover, hover, pressed, hover))
+    } else if picked_whole {
+        let (rest, hover, pressed) = (c(clear), c(state.hover), c(state.pressed));
+        Stateful::new(rest).off(States::new(rest, hover, pressed, rest)).on(States::new(rest, hover, pressed, rest))
+    } else if key.card {
+        let raised = colors.surface.raised;
+        let (rest, hover, pressed) = (c(raised), c(over(state.hover, raised)), c(over(state.pressed, raised)));
+        let on = if key.flat_thumbnail {
+            let selected = c(over(state.selected, raised));
+            let selected_hover = c(over(state.selected_hover, raised));
+            States::new(selected, selected_hover, pressed, selected)
+        } else {
+            States::new(rest, hover, pressed, rest)
+        };
+        Stateful::new(rest).off(States::new(rest, hover, pressed, rest)).on(on)
+    } else {
+        Stateful::new(c(clear))
+    }
 }
 
 /// Which outline a tile takes when it is marked as a whole.

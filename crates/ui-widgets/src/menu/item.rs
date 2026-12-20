@@ -225,6 +225,8 @@ pub struct MenuItemStyle {
     swatch_edge: Option<(StyleColor, CornerRadius)>,
     /// How far a submenu's arrow reaches past its slot on each side, in points.
     arrow_bleed: f32,
+    /// How far a row's label is set below the middle of its line, in points.
+    label_drop: f32,
 }
 
 /// How much of its ink an unavailable row of a card ([`PopupLook::Card`]) keeps.
@@ -233,6 +235,10 @@ const CARD_UNAVAILABLE: f32 = 0.5;
 /// How far a submenu's arrow reaches past its slot on every side in a card ([`PopupLook::Card`]), in points: the larger
 /// arrow stands half of it further out.
 const CARD_ARROW_BLEED: f32 = 1.75;
+
+/// How far the labels of a tool row's menu ([`PopupLook::Tool`]) are set below the middle of their line, in points: their
+/// letters then stand on the middle of the icons beside them.
+const TOOL_LABEL_DROP: f32 = 0.5;
 
 /// The size of a heading in a tool row's menu ([`PopupLook::Tool`]) as a factor of the caption's.
 const TOOL_HEADING_SCALE: f32 = 0.95;
@@ -869,6 +875,7 @@ impl Component for MenuItem<'_> {
             icon_bleed: if tool { TOOL_ICON_BLEED } else { 0.0 },
             swatch_edge: tool.then(|| (cx.color(cx.tokens.color.line.control_edge), UiTokens::corner(cx.tokens.space.gap.tight))),
             arrow_bleed: if cx.env::<PopupLook>() == PopupLook::Card { CARD_ARROW_BLEED } else { 0.0 },
+            label_drop: if tool && !key.heading { TOOL_LABEL_DROP } else { 0.0 },
         }
     }
 
@@ -1118,7 +1125,7 @@ impl Component for MenuItem<'_> {
             let layout = draw.layout(&run, label_rect.width());
             let size = layout.size();
             let x = if rtl { label_rect.max.x - size.x } else { label_rect.min.x };
-            let y = label_rect.center().y - size.y / 2.0;
+            let y = label_rect.center().y - size.y / 2.0 + cx.style.label_drop;
             draw.galley(pos2(x, y), &layout);
         }
         // The detail starts where the label starts, under the label line.

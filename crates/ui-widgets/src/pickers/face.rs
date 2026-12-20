@@ -57,8 +57,14 @@ pub enum FaceKind {
     Card,
 }
 
+/// How far the triangle of a filled button stands past the padding at its side, in points.
+const BUTTON_ARROW_OUT: f32 = 1.5;
+
 /// The room a filled button adds between its text and its triangle, in points.
-const BUTTON_ARROW_GAP: f32 = 3.0;
+const BUTTON_ARROW_GAP: f32 = 5.5;
+
+/// How far a filled button's text is set above the middle of its line, in points, level with the triangle.
+const BUTTON_TEXT_LIFT: f32 = 0.5;
 
 /// The closed box of a picker: `text` elided to the room left of a trailing chevron. The box is as wide as the text
 /// and the chevron need, at least a field wide; a [fitted](SelectFace::fit) box is at most a field wide and has no
@@ -248,7 +254,7 @@ impl Component for SelectFace<'_> {
         // The face of a filled button keeps a push button's room at its sides.
         let (metrics, field) = if key.strong_arrow {
             let side = cx.tokens.space.pad.regular;
-            (metrics.padding(Insets::new(side, side - cx.tokens.stroke.thin, 0.0, 0.0)), field.more_gap(BUTTON_ARROW_GAP))
+            (metrics.padding(Insets::new(side, side - BUTTON_ARROW_OUT, 0.0, 0.0)), field.more_gap(BUTTON_ARROW_GAP))
         } else {
             (metrics, field)
         };
@@ -359,7 +365,8 @@ impl Component for SelectFace<'_> {
                     ui.draw().text(detail_rect, &detail);
                 }
                 None => {
-                    ui.draw().text(placed.text, &run);
+                    let lift = if self.strong_arrow { BUTTON_TEXT_LIFT } else { 0.0 };
+                    ui.draw().text(placed.text.translate(Vec2::new(0.0, -lift)), &run);
                 }
             }
         }
