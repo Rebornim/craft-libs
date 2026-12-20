@@ -1462,9 +1462,11 @@ fn paint_scroll_bar(ui: &Ui, env: &Env, core: &mut CxCore<'_>, frame: &RowsFrame
         let track = bar_track(bar_view(rect, rest), look.thickness, rtl);
         let span = ScrollSpan::new(least..most + f64::from(rect.height()), offset.y..offset.y + f64::from(rect.height()));
         let state = core.scroll_bar_state(SCROLL);
-        // The bar may stand past the rows' clip, which `Painter::with_clip_rect` only ever narrows.
         let mut painter = ui.painter().clone();
-        painter.set_clip_rect(ui.clip_rect().union(track));
+        if rest == ScrollBarRest::Pointed {
+            // The bar stands past the rows' clip, which `Painter::with_clip_rect` only ever narrows.
+            painter.set_clip_rect(ui.clip_rect().union(track));
+        }
         painter.extend(ScrollBar::shapes(&look, track, Axis::Y, rtl, &zoomable(span, frame.zooms), &state));
     }
     let id = core.id;
