@@ -48,6 +48,8 @@ const TIP_GAP: f32 = 4.0;
 /// The box a glyph button's icon fills, and the most air around it that a tooltip above or before the button ignores.
 const ICON_BOX: f32 = 20.0;
 const MAX_ICON_AIR: f32 = 2.0;
+/// The part of a pixel that float arithmetic can be off by on a window's coordinates.
+const PIXEL_NOISE: f32 = 0.01;
 
 #[derive(Clone, Copy, Default)]
 struct TipState {
@@ -480,16 +482,9 @@ fn show_tip(call: TipCall<'_>) {
         };
         Place::anchored(Anchor::Rect(anchor), side, Align::Start)
     } else {
-        let at = spec.map_or(TooltipAt::Control, |spec| spec.at);
-        if at == TooltipAt::Control && env.get::<TipLook>() == TipLook::Card {
-            // The gap is part of the anchor, not an offset, so it stays on whichever side the card opens
-            anchor = screen.expand2(Vec2::new(0.0, TIP_GAP));
-        }
-        if matches!(at, TooltipAt::AboveEnd | TooltipAt::Before) {
-            // These stand off the icon, not off the air a press area has around it
-            anchor = screen.shrink(((screen.height() - ICON_BOX) / 2.0).clamp(0.0, MAX_ICON_AIR));
-        }
-        control_place(ctx, env, tip_id, at, rect, anchor)
+        let (side, align, around) = control_place(ctx, env, tip_id, spec.map_or(TooltipAt::Control, |spec| spec.at), screen);
+        anchor = around;
+        Place::anchored(Anchor::Rect(anchor), side, align)
     };
     let tooltip = Overlay::tooltip().place(place);
     let layer = Layer { id: tip_id, owner, overlay: &tooltip, anchor, env, exiting: !show, fade: presence.t, size: None, region: None };
@@ -512,30 +507,35 @@ fn show_tip(call: TipCall<'_>) {
     });
 }
 
-/// Where a tooltip of `at` hangs from its control at `rect`, which is `screen` on the screen. The layer `tip` gives the
-/// card's height once its first pass, which is hidden, has measured it.
-fn control_place(ctx: &egui::Context, env: &Env, tip: egui::Id, at: TooltipAt, rect: Rect, screen: Rect) -> Place {
-    let beside = |side, align, by: Vec2| Place::anchored(Anchor::Rect(rect), side, align).offset(by);
-    let before = if env.layer_direction().is_rtl() { TIP_GAP } else { -TIP_GAP };
-    // The overlay flips a layer only to the opposite side, so the way from above to before is decided here.
-    let fits_above = || {
-        let height = crate::runtime::overlay::entry(ctx, tip).map_or(0.0, |entry| entry.rect.height());
-        screen.top() - overlay::layer_room(ctx).top() >= height + TIP_GAP
-    };
+/// Where a tooltip of `at` hangs from its control, which is `screen` on the screen: the side, the alignment, and the
+/// rect it stands against. The gap is part of that rect, not an offset, so it stays on whichever side the tooltip opens.
+/// The layer `tip` gives the card's height once its first pass, which is hidden, has measured it.
+fn control_place(ctx: &egui::Context, env: &Env, tip: egui::Id, at: TooltipAt, screen: Rect) -> (Side, Align, Rect) {
+    // Above and before stand off the icon, not off the air a press area has around it
+    let icon = screen.shrink(((screen.height() - ICON_BOX) / 2.0).clamp(0.0, MAX_ICON_AIR));
+    let height = crate::runtime::overlay::entry(ctx, tip).map_or(0.0, |entry| entry.rect.height());
+    // The overlay flips a layer only to the opposite side, so the way from above to before is decided here
+    let fits_above = icon.top() - overlay::layer_room(ctx).top() >= height + TIP_GAP;
     match at {
-        TooltipAt::AboveEnd if fits_above() => {
-            let bottom = pixel_up(screen.top() - TIP_GAP, ctx.pixels_per_point());
-            beside(Side::Above, Align::End, Vec2::new(0.0, bottom - screen.top()))
+        TooltipAt::AboveEnd if fits_above => {
+            let pixels_per_point = ctx.pixels_per_point();
+            let bottom = pixel_up(icon.top() - TIP_GAP, pixels_per_point);
+            // The layer is drawn from its top, which has to lie on a pixel as well
+            let top = pixel_up(bottom - height, pixels_per_point);
+            (Side::Above, Align::End, Rect::from_min_max(egui::pos2(icon.left(), top + height), icon.max))
         }
-        TooltipAt::AboveEnd | TooltipAt::Before => beside(Side::Start, Align::Center, Vec2::new(before, 0.0)),
-        TooltipAt::Control | TooltipAt::Pointer => Place::anchored(Anchor::Rect(rect), Side::Below, Align::Start),
+        TooltipAt::AboveEnd | TooltipAt::Before => (Side::Start, Align::Center, icon.expand2(Vec2::new(TIP_GAP, 0.0))),
+        TooltipAt::Control | TooltipAt::Pointer => {
+            let gap = if env.get::<TipLook>() == TipLook::Card { TIP_GAP } else { 0.0 };
+            (Side::Below, Align::Start, screen.expand2(Vec2::new(0.0, gap)))
+        }
     }
 }
 
-/// `y` on its nearest pixel, and on the upper one from halfway, so a tooltip above a control never comes closer to it
-/// than its gap by the rounding of a half pixel.
+/// `y` on its nearest pixel, and on the upper one from halfway, so a tooltip above a control does not come closer to it
+/// by the rounding of a half pixel.
 fn pixel_up(y: f32, pixels_per_point: f32) -> f32 {
-    (y * pixels_per_point - 0.5).ceil() / pixels_per_point
+    (y * pixels_per_point - 0.5 - PIXEL_NOISE).ceil() / pixels_per_point
 }
 
 fn overlay_motion() -> motion::MotionSpec {

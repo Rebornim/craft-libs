@@ -59,22 +59,35 @@ fn a_tooltip_without_the_room_above_stands_before_its_control() {
 }
 
 #[trial]
-fn a_tooltip_above_a_control_on_half_a_pixel_keeps_its_whole_gap() {
-    const PIXELS_PER_POINT: f32 = 2.0;
-    let gap = |pixels_down: f32| {
-        let at = MIDDLE + Vec2::new(0.0, pixels_down / PIXELS_PER_POINT);
-        let button = Rect::from_center_size(at, BUTTON);
-        let mut fixture = Fixture::new(move |ui| {
-            let _ = Button::new("R").tooltip(TooltipSpec::new(TIP).at(TooltipAt::AboveEnd)).show_at(ui, button);
-        });
-        fixture.window(WINDOW).pixels_per_point(PIXELS_PER_POINT).settle();
-        fixture.frame(vec![moved(at)]).advance(DELAY).settle();
-        let tips = fixture.by_role(Role::TOOLTIP);
-        let [tip] = &tips[..] else { panic!("one tooltip shows, not {}", tips.len()) };
-        let bottom = (tip.rect.bottom() * PIXELS_PER_POINT).round();
-        button.top() * PIXELS_PER_POINT - bottom
-    };
-    assert!(gap(0.5) >= gap(0.0), "no closer on half a pixel: {} {}", gap(0.5), gap(0.0));
+fn a_card_above_a_control_keeps_its_gap_at_every_display_scale() {
+    const GAP: f32 = 4.0;
+    for pixels_per_point in [1.0, 1.25, 1.5, 2.0] {
+        for pixels_down in [0.0, 0.5] {
+            let at = MIDDLE + Vec2::new(0.0, pixels_down / pixels_per_point);
+            let button = Rect::from_center_size(at, BUTTON);
+            let mut fixture = Fixture::new(move |ui| {
+                let _ = Button::new("R").tooltip(TooltipSpec::new(TIP).at(TooltipAt::AboveEnd)).show_at(ui, button);
+            });
+            fixture.window(WINDOW).pixels_per_point(pixels_per_point).root_value(TipLook::Card).settle();
+            fixture.frame(vec![moved(at)]).advance(DELAY).settle();
+            let tips = fixture.by_role(Role::TOOLTIP);
+            let [tip] = &tips[..] else { panic!("one tooltip shows, not {}", tips.len()) };
+            // A layer is drawn from the pixel its top rounds to, and its card to the pixel its bottom rounds to
+            let top = (tip.rect.top() * pixels_per_point).round();
+            let bottom = (top + tip.rect.height() * pixels_per_point).round();
+            let gap = button.top() * pixels_per_point - bottom;
+            assert!(gap >= GAP * pixels_per_point - 0.51, "{gap} pixels at {pixels_per_point}, {pixels_down} down");
+        }
+    }
+}
+
+#[trial]
+fn a_tooltip_without_the_room_before_stands_clear_after_its_control() {
+    for direction in [Direction::Ltr, Direction::Rtl] {
+        let x = if direction == Direction::Ltr { BUTTON.x } else { WINDOW.x - BUTTON.x };
+        let (tip, button) = placed(Pos2::new(x, MIDDLE.y), TooltipAt::Before, direction);
+        assert!(!tip.intersects(button), "clear of the button: {tip:?} {button:?}");
+    }
 }
 
 #[trial]

@@ -936,11 +936,11 @@ pub(crate) fn closed_by_activation(ctx: &Context, id: Id) -> bool {
 }
 
 /// The input hook: keeps the first press of any button that lands outside the top absorbing menu chain for the
-/// layers' dismissal, and removes the primary ones, so nothing below the menu sees them
-/// (`Outside::Absorb`). A secondary or middle press goes on to what it lands on: a right-click on another part closes
-/// the menu and opens that part's menu. A primary press also goes on when the topmost layer
-/// under it asks for it (`Dismiss::press_under_menu`). The record is for the layers open when the press was made: a layer that appears
-/// in this pass was not, and its dismissal reads none of it (`opening`). Returns whether it removed one.
+/// layers' dismissal, and removes the primary ones, so nothing below the menu sees them (`Outside::Absorb`). A
+/// secondary or middle press goes on to what it lands on: a right-click on another part closes the menu and opens that
+/// part's menu. A primary press also goes on when the topmost layer under it asks for it
+/// (`Dismiss::press_under_menu`). The record is for the layers open when the press was made: a layer that appears in
+/// this pass was not, and its dismissal reads none of it (`opening`). Returns whether it removed one.
 pub(crate) fn absorb_presses(ctx: &Context, viewport: ViewportId, events: &mut Vec<crate::runtime::egui::input::Arrived>) -> bool {
     let (zone, spares, ask) =
         with_persist(ctx, viewport, |persist| (persist.absorb_zone.clone(), persist.absorb_spares.clone(), persist.ask_zone.clone()));

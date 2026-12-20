@@ -199,6 +199,7 @@ Opt-in looks for an app whose accent stays on edges and tints. Every default sta
   straight edges. 3:2, 4:3 and square sources get `base_detail_radius` unchanged. It is opt-in: `plane_sigmas` and
   `tone_base_detail` are unchanged, so existing edits render as before until a consumer takes it under a new rendering
   process.
+
 ### craft-ui-contract: tooltip places, and tooltips that leave at once
 
 - `TooltipAt::AboveEnd` puts a tooltip above its control, end edge on end edge, so one at the end of a panel grows back
