@@ -10,12 +10,12 @@ use crate::list::ThumbAspect;
 use crate::primitives::{HAlign, IconSpec, PaintShape, Wrap};
 use crate::runtime::commands::{CommandRef, ResolvedCommand};
 use crate::runtime::env::Label;
-use crate::style::{ComponentStyle, DataColor, FocusLook, IconLook, Ink, StyleColor, StyleCx, SurfaceLook, TextInk, TextLook, TypeRole, UiTokens};
+use crate::style::{ComponentStyle, DataColor, FocusLook, IconLook, Ink, StyleColor, StyleCx, SurfaceLook, TextInk, TextLook, TypeRole};
 use craft_behavior::{GesturePhase, Insets, Metrics, PartKey, PointerButton, PressPhase, Proposal, Sense};
 use craft_host::target::Os;
 use craft_keymap::{Mods, Trigger};
 use craft_theme::{
-    Mix as _, Rgba, Stateful, States, Variant,
+    Rgba, Stateful, States, Variant,
     variant::{Emphasis, Tone},
 };
 use egui::{Color32, Rect, Response, Vec2};
