@@ -236,6 +236,9 @@ pub enum ButtonFrame {
     /// and edge, the hover fill under the pointer, and the field's text ink. A button that asks for another variant
     /// (primary, ghost, danger) keeps that variant's face.
     Dropdown,
+    /// A box with the control's corners in place of the neutral push face: the page's fill and an edge halfway to the
+    /// text, so a row of small actions stands out on a dialog. A button that asks for another variant keeps its face.
+    Outlined,
 }
 
 /// When a push button shows the default ring (`line.default_edge`), the mark of the button Enter presses now. A dialog

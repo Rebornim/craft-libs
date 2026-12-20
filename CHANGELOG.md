@@ -335,8 +335,9 @@ All crates share the workspace version. See [the versioning policy](docs/version
 - `PresetPicker::browser_height` sets how high a picker's popover shows its presets. `ScrollBarRest::Pointed` draws a
   collection's bar at the popup's edge only while the pointer is over the rows. `BlendPair::list_width` sets the least
   width of the open mode list.
+- `ButtonFrame::Outlined` draws a push button as a box with the control's corners and a light edge.
 - `SelectLook::PlainText` and `SelectLook::Button`: a value in a list row as plain text, and a filled button with a
-  triangle. `ActiveLook::Tab` with `Menu::tab_of` joins a
+  larger triangle in the text's ink. `ActiveLook::Tab` with `Menu::tab_of` joins a
   panel button to its open menu as a tab.
 - `GroupHeads::Plain` titles the groups of a grid without a disclosure. `PresetPicker::group_heads` and `opens_up`
   pass it on and open the popover above its field.

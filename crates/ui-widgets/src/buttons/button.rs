@@ -10,12 +10,12 @@ use crate::list::ThumbAspect;
 use crate::primitives::{HAlign, IconSpec, PaintShape, Wrap};
 use crate::runtime::commands::{CommandRef, ResolvedCommand};
 use crate::runtime::env::Label;
-use crate::style::{ComponentStyle, DataColor, FocusLook, IconLook, Ink, StyleColor, StyleCx, SurfaceLook, TextInk, TextLook, TypeRole};
+use crate::style::{ComponentStyle, DataColor, FocusLook, IconLook, Ink, StyleColor, StyleCx, SurfaceLook, TextInk, TextLook, TypeRole, UiTokens};
 use craft_behavior::{GesturePhase, Insets, Metrics, PartKey, PointerButton, PressPhase, Proposal, Sense};
 use craft_host::target::Os;
 use craft_keymap::{Mods, Trigger};
 use craft_theme::{
-    Rgba, Stateful, Variant,
+    Mix as _, Rgba, Stateful, States, Variant,
     variant::{Emphasis, Tone},
 };
 use egui::{Color32, Rect, Response, Vec2};
@@ -34,6 +34,11 @@ const SIDE_MENU_HOVER_ALPHA: u8 = 26;
 const SIDE_MENU_SHOWN_ALPHA: u8 = 46;
 /// A disabled page's name and icon: the ink at a little under half.
 const SIDE_MENU_DISABLED_ALPHA: u8 = 110;
+
+/// How far the edge of an outlined button (`ButtonFrame::Outlined`) goes from the theme's line to its text.
+const OUTLINED_EDGE_INK: f32 = 0.5;
+/// The room beside an outlined button's label, in points.
+const OUTLINED_SIDE: f32 = 11.0;
 
 /// The style of a push button.
 #[derive(Clone, Debug, PartialEq, ComponentStyle)]
@@ -513,9 +518,24 @@ impl Component for Button<'_> {
             surface.inner = None;
             style.surface = surface;
             let (ink, off) = (cx.ink(Ink::OnPanel), cx.color(cx.tokens.color.text.disabled));
-            let look = Stateful::new(ink).off(craft_theme::States::new(ink, ink, ink, off));
+            let look = Stateful::new(ink).off(States::new(ink, ink, ink, off));
             style.text.color = look.clone();
             style.icon.color = look;
+        }
+        if key.frame == super::ButtonFrame::Outlined && cx.variant == neutral && key.arrangement == Arrangement::Inline {
+            let (colors, ink) = (&cx.tokens.color, cx.ink(Ink::OnPanel));
+            let edge = |line: Rgba| cx.color(line).mix(cx.color(colors.text.normal), OUTLINED_EDGE_INK);
+            let (rest, hover, off) = (edge(colors.line.control_edge), edge(colors.line.button_edge), cx.color(colors.line.divider));
+            let (fill, lit) = (cx.color(colors.surface.page), cx.color(colors.line.divider));
+            style.surface = SurfaceLook::new(Stateful::new(fill).off(States::new(fill, lit, lit, fill)))
+                .radius(UiTokens::corner(cx.tokens.shape.radius.control))
+                .border(Stateful::new(rest).off(States::new(rest, hover, hover, off)), cx.tokens.stroke.thin)
+                .border_replaces_edge();
+            let look = Stateful::new(ink).off(States::new(ink, ink, ink, cx.color(colors.text.disabled)));
+            (style.text.color, style.icon.color) = (look.clone(), look);
+            style.text.role = TypeRole::Body;
+            (style.metrics.padding.start, style.metrics.padding.end) = (OUTLINED_SIDE, OUTLINED_SIDE);
+            style.metrics.min_size.y = style.metrics.min_size.y.max(cx.tokens.size.control.md + cx.tokens.stroke.thin);
         }
         // A set-aside item's label (and its icons, which read with it) in the shared text ink, in every enabled state;
         // disabled keeps the variant's disabled ink.
@@ -525,7 +545,7 @@ impl Component for Button<'_> {
         if key.ink != TextInk::Normal {
             let muted = if dropdown {
                 let muted = cx.color(cx.tokens.color.text.muted);
-                craft_theme::States::new(muted, muted, muted, muted)
+                States::new(muted, muted, muted, muted)
             } else {
                 cx.variant_look().muted.off
             };
