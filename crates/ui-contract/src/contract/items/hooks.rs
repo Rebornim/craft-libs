@@ -827,12 +827,13 @@ impl<C: Collection> ShapeHooks<C> for ItemsHooks<'_, '_, C> {
                         layout_memory::ask_discard(&ctx);
                     }
                 }
+                let drawn = self.drawn_cells(&layout, (rect, offset, rtl), at).unwrap_or(shown_cells);
                 // After the row is shown: its toggle cells have recorded their names by then.
                 self.report_toggle_cells(
                     &ctx,
                     (id, item_id, row_key.as_deref()),
                     (at, &key),
-                    (shown_cells.as_slice(), clip, cx.core.resolved.enabled),
+                    (drawn.as_slice(), clip, cx.core.resolved.enabled),
                     &cx.core.env,
                 );
                 self.press_label(&key, out.name_rect());

@@ -67,10 +67,27 @@ const TYPE_INK: Color32 = Color32::from_rgb(0x28, 0x28, 0x28);
 /// composites a picture over the grid itself (a thumbnail blended in linear light) takes the same two colours.
 pub const LAYER_THUMB_CHECKER: [Color32; 2] = [Color32::from_gray(255), Color32::from_gray(204)];
 
+/// The side of a soft row's checker squares.
+const SOFT_CHECKER_CELL: f32 = 9.0;
+/// The side of a soft row's disclosure badge.
+const SOFT_BADGE: f32 = 13.0;
+
+/// Whether the row wears the soft dress.
+fn soft(painter: &ContentPainterCx<'_>) -> bool {
+    painter.style_cx().env::<craft_ui::list::RowDress>() == craft_ui::list::RowDress::Soft
+}
+
 /// How a layer's picture paints: over the layer thumbnail grid.
-fn layer_picture() -> PicturePaint {
-    let [light, dark] = LAYER_THUMB_CHECKER;
-    PicturePaint::default().grid(Checker::new().colors(DataColor::new(light), DataColor::new(dark)))
+fn layer_picture(painter: &ContentPainterCx<'_>) -> PicturePaint {
+    let cx = painter.style_cx();
+    let color = &cx.tokens.color;
+    let [light, dark] = if soft(painter) {
+        [paint_color(craft_theme::over(color.state.hover.faded(0.6), color.surface.sunken)), paint_color(color.surface.sunken)]
+    } else {
+        LAYER_THUMB_CHECKER
+    };
+    let grid = Checker::new().colors(DataColor::new(light), DataColor::new(dark));
+    PicturePaint::default().grid(if soft(painter) { grid.size(SOFT_CHECKER_CELL) } else { grid })
 }
 /// A frame's shape cell with no picture yet: the mid grey of the document outside the frame, the same in every theme.
 const FRAME_SHAPE_GREY: Color32 = Color32::from_gray(128);
@@ -281,6 +298,15 @@ const DISCLOSURE_CLOSED: DisclosureGlyph = DisclosureGlyph::new(0.0);
 /// The disclosure badge of a thumbnail that opens a sub-row group ([`LayerInfo::stack_thumbs`]): the framework's
 /// disclosure glyph, pointing down while the group is `open`, in the badge box.
 fn paint_stack_badge(painter: &ContentPainterCx<'_>, rect: Rect, open: bool) {
+    if soft(painter) {
+        let tokens = painter.style_cx().tokens;
+        let side = SOFT_BADGE.min(rect.width());
+        let area = Rect::from_min_size(rect.max - vec2(side, side), vec2(side, side));
+        painter.painter.rect_filled(area, tokens.shape.radius.sm, paint_color(tokens.color.surface.control));
+        let icon = IconId::new(if open { "chevron_down" } else { "chevron_right" });
+        painter.icon(area, &IconSpec::svg(icon).data_color(DataColor::new(paint_color(tokens.color.text.normal))));
+        return;
+    }
     let (area, _) = badge_box(painter, rect);
     let side = painter.style_cx().tokens.size.icon.glyph_sm.min(area.width());
     let glyph = Rect::from_center_size(area.center(), vec2(side, side));
@@ -295,6 +321,14 @@ fn paint_mask_slot(painter: &ContentPainterCx<'_>, rect: Rect) {
     let side = painter.style_cx().tokens.size.icon.glyph_sm.min(rect.width().min(rect.height()));
     let at = Rect::from_center_size(rect.center(), vec2(side, side));
     painter.icon(at, &IconSpec::svg(IconId::new("plus")).ink(SurfaceKind::Sunken.ink()));
+}
+
+/// The empty mask slot as a small outlined box.
+fn paint_quiet_mask_slot(painter: &ContentPainterCx<'_>, rect: Rect) {
+    let tokens = painter.style_cx().tokens;
+    let at = rect.round_to_pixels(painter.pixels_per_point());
+    let line = egui::Stroke::new(tokens.stroke.thin, egui::Color32::from(craft_theme::Srgba::from(tokens.color.line.control_edge)));
+    painter.painter.rect_stroke(at, tokens.shape.radius.sm, line, egui::StrokeKind::Inside);
 }
 
 /// The size of a sub-row's picture: one step below the layer rows' `size`, none at size None.
@@ -383,9 +417,9 @@ fn paint_mask_marks(painter: &ContentPainterCx<'_>, rect: Rect, mask: &MaskInfo,
     }
 }
 
-/// `row` with the layer's eye cell, its icon by the layer's view and filled with its label colour unless the row shows
-/// a colour bar (`bar`) and in the warning tone while the layer is soloed, then its lock cell when the panel shows the
-/// lock column.
+/// `row` with the layer's eye cell, its icon by the layer's view and filled with its label colour (or, while the layer
+/// is visible, the host's eye fill) unless the row shows a colour bar (`bar`), and in the warning tone while the layer
+/// is soloed, then its lock cell when the panel shows the lock column.
 fn with_toggles<'r, T: LayerTree>(cx: &PanelContext<'_, T>, info: &LayerInfo, row: ListRow<'r>, bar: bool) -> ListRow<'r> {
     let words = cx.words;
     let on = match info.view {
@@ -398,6 +432,12 @@ fn with_toggles<'r, T: LayerTree>(cx: &PanelContext<'_, T>, info: &LayerInfo, ro
     let mut eye = ToggleCell::new(EYE, face, ToggleState::of(info.visible), named(&words.visibility, &info.name)).outlined_off();
     if !bar && let Some(color) = info.label {
         eye = eye.fill(DataColor::new(paint_color(color.fill())));
+    } else if !bar
+        && info.visible
+        && !info.soloed
+        && let Some(color) = cx.eye_fill
+    {
+        eye = eye.fill(color);
     }
     if info.soloed {
         eye = eye.on_tone(Tone::Warn);
@@ -465,8 +505,8 @@ fn lock_indicator<'r>(row: ListRow<'r>, words: &LayersPanelWords, info: &LayerIn
 }
 
 /// The row's marks: clipped, hovered and styled text, its detail, a soloed outline, a colour bar's stripe and corner
-/// mark, and a dimmed ink.
-fn with_marks<'r>(mut row: ListRow<'r>, info: &LayerInfo, hovered: bool, bar: bool, active: bool) -> ListRow<'r> {
+/// mark, a selection edge and a dimmed ink.
+fn with_marks<'r>(mut row: ListRow<'r>, info: &LayerInfo, hovered: bool, bar: bool, active: bool, edge: Option<DataColor>) -> ListRow<'r> {
     row = row.clipped(info.clipped).highlight(hovered).italic(info.italic).underline(info.underline);
     if let Some(detail) = info.detail.clone() {
         row = row.detail(detail);
@@ -479,11 +519,20 @@ fn with_marks<'r>(mut row: ListRow<'r>, info: &LayerInfo, hovered: bool, bar: bo
             row = row.stripe(color, if info.kind == LayerKind::Layer { StrokeWidth::Heavy } else { StrokeWidth::Thick });
         }
         row = row.corner_mark(active);
+    } else if let Some(color) = edge {
+        row = row.stripe(color, StrokeWidth::Heavy);
     }
     if info.dimmed {
         row = row.ink(RowInk::Dimmed);
     }
     row
+}
+
+/// `row` with the empty slot after its masks, at `target`, which adds a layer mask: no link before it, no drag and no
+/// load cursor, and a click on it opens the row menu at the mask (body/map.rs, `LayerInfo::is_mask_slot`).
+fn with_mask_slot<'r, T: LayerTree>(cx: &PanelContext<'r, T>, row: ListRow<'r>, target: ThumbTarget) -> ListRow<'r> {
+    let row = if cx.quiet_mask_slot { row.extra_thumb_mark(paint_quiet_mask_slot) } else { row.extra_thumb(paint_mask_slot) };
+    row.thumb_name(target, cx.words.add_mask.clone(), None).thumb_button(target, None)
 }
 
 fn layer_row<'r, T: LayerTree>(cx: &'r PanelContext<'r, T>, id: &T::Id) -> ListRow<'r> {
@@ -502,7 +551,8 @@ fn layer_row<'r, T: LayerTree>(cx: &'r PanelContext<'r, T>, id: &T::Id) -> ListR
     if !spine {
         row = with_toggles(cx, &info, row, bar);
     }
-    row = with_marks(row, &info, cx.tree.hovered().as_ref() == Some(id), bar, active);
+    let edge = cx.selected_edge.filter(|_| cx.selection.layers.contains(id));
+    row = with_marks(row, &info, cx.tree.hovered().as_ref() == Some(id), bar, active, edge);
     // An artboard without masks heads its layers: a strong row drawn as at thumbnail size None, never taller than a
     // layer row. With a mask it keeps its thumbnail, which the mask's target and clicks go back to.
     let compact = info.kind == LayerKind::Artboard && info.masks.is_empty();
@@ -525,7 +575,7 @@ fn layer_row<'r, T: LayerTree>(cx: &'r PanelContext<'r, T>, id: &T::Id) -> ListR
             |part: LayerPart| info.stack_thumbs.iter().find(|(shown, _)| *shown == part).map(|(_, group)| cx.tree.sub_rows_open(id, *group));
         let (layer, kind, badge, stack) = (id.clone(), info.kind, info.thumb_badge, stack_badge(first));
         row = row.thumb_inked(size, move |painter, rect, ink| {
-            let painted = paint_picture(host, &LayerThumb::pixels(layer, contents), painter, rect, &layer_picture());
+            let painted = paint_picture(host, &LayerThumb::pixels(layer, contents), painter, rect, &layer_picture(painter));
             if frame {
                 paint_frame_cell(painter, rect, painted);
                 if let Some(open) = stack {
@@ -553,7 +603,7 @@ fn layer_row<'r, T: LayerTree>(cx: &'r PanelContext<'r, T>, id: &T::Id) -> ListR
             let (layer, stack) = (id.clone(), stack_badge(LayerPart::FrameContent));
             let aspect = fit.and_then(|_| cx.tree.thumb_aspect(&LayerThumb::frame_content(id.clone(), contents)));
             row = with_extra(row, aspect, move |painter, rect| {
-                if !paint_picture(host, &LayerThumb::frame_content(layer, contents), painter, rect, &layer_picture()) {
+                if !paint_picture(host, &LayerThumb::frame_content(layer, contents), painter, rect, &layer_picture(painter)) {
                     painter.painter.rect_filled(rect.round_to_pixels(painter.pixels_per_point()), 0.0, FRAME_PLACEHOLDER);
                 }
                 if let Some(mark) = badge {
@@ -592,11 +642,8 @@ fn layer_row<'r, T: LayerTree>(cx: &'r PanelContext<'r, T>, id: &T::Id) -> ListR
             row = row.part_drag(RowDragSpot::Thumb(target), LayersDrag::new(cx.list, cx.document, vec![LayerRowKey::Mask(id.clone(), part)]));
             row = with_load_cursor(row, cx.held, target, part, &info);
         }
-        // The empty slot after the masks adds a layer mask: no link before it, no drag and no load cursor, and a click
-        // on it opens the row menu at the mask (body/map.rs, `LayerInfo::is_mask_slot`).
         if info.shows_mask_slot() {
-            let target = ThumbTarget::Extra(masks_from + info.masks.len());
-            row = row.extra_thumb(paint_mask_slot).thumb_name(target, words.add_mask.clone(), None).thumb_button(target, None);
+            row = with_mask_slot(cx, row, ThumbTarget::Extra(masks_from + info.masks.len()));
         }
         if active && !bar {
             match cx.selection.target {
