@@ -91,6 +91,9 @@ pub enum SelectLook {
     /// focus shows the one focus ring. An app header's workspace switcher that reads as the workspace's name. Without a
     /// mark the chevron follows the text: a row's choice read as its short value (an effect row's blend mode).
     Mark,
+    /// [`Mark`](SelectLook::Mark) with a small dim chevron close after the text: a layer row's blend mode over its
+    /// opacity.
+    RowText,
 }
 
 impl SelectLook {
@@ -98,7 +101,7 @@ impl SelectLook {
     fn fits_pick(self) -> bool {
         match self {
             SelectLook::Field | SelectLook::Filled => false,
-            SelectLook::Quiet | SelectLook::Caption | SelectLook::Fitted | SelectLook::Mark => true,
+            SelectLook::Quiet | SelectLook::Caption | SelectLook::Fitted | SelectLook::Mark | SelectLook::RowText => true,
         }
     }
 
@@ -106,7 +109,7 @@ impl SelectLook {
     fn role(self) -> TypeRole {
         match self {
             SelectLook::Field | SelectLook::Quiet | SelectLook::Filled | SelectLook::Fitted => TypeRole::Body,
-            SelectLook::Caption | SelectLook::Mark => TypeRole::Caption,
+            SelectLook::Caption | SelectLook::Mark | SelectLook::RowText => TypeRole::Caption,
         }
     }
 }
@@ -385,7 +388,7 @@ impl<'a, T: Value + 'static> Select<'a, T> {
     /// The face of `text`, with the face icon's and the picture's room before it, or the picture alone, when the select
     /// has a picture.
     fn sized_face(&self, text: Label, picture: bool, fit: bool) -> SelectFace<'static> {
-        let face = self.marked(SelectFace::new(text).fit(fit).role(self.look.role()));
+        let face = self.marked(SelectFace::new(text).fit(fit).role(self.look.role()).small_arrow(self.look == SelectLook::RowText));
         let face = match self.face_icon.clone() {
             Some(icon) => face.leading(icon),
             None => face,
@@ -508,7 +511,7 @@ impl<T: Value + 'static> Component for Select<'_, T> {
             SelectLook::Field | SelectLook::Fitted => cx.dropdown(),
             SelectLook::Quiet | SelectLook::Caption => borderless(cx, cx.tokens.color.surface.panel),
             SelectLook::Filled => borderless(cx, cx.tokens.color.surface.control),
-            SelectLook::Mark => label_box(cx),
+            SelectLook::Mark | SelectLook::RowText => label_box(cx),
         };
         // A number cell's width takes the place of the quiet box's least width.
         let quiet_box = matches!(key.look, SelectLook::Quiet | SelectLook::Caption);
@@ -838,7 +841,12 @@ impl<T: Value + 'static> Component for Select<'_, T> {
         let mixed = self.mixed_word(&cx.words::<PickerWords>());
         let (text, muted) = self.shown(cx.value(), &mixed);
         let text = text.map_or(Label::Empty, |text| cx.env.resolve(text));
-        let mut face = self.marked(SelectFace::new(text).fit(self.fits(cx.resolved.sizing(), cx.env.get::<InBar>().0)).role(self.look.role()));
+        let mut face = self.marked(
+            SelectFace::new(text)
+                .fit(self.fits(cx.resolved.sizing(), cx.env.get::<InBar>().0))
+                .role(self.look.role())
+                .small_arrow(self.look == SelectLook::RowText),
+        );
         if let Some(icon) = self.face_icon.as_ref().or_else(|| held.and_then(|at| self.entries[at].icon_spec())) {
             face = face.leading(icon.clone());
         }
