@@ -281,27 +281,13 @@ pub(crate) fn show(ui: &mut Ui, env: &crate::runtime::env::Env, edit: Edit<'_>) 
         super::style::set_text_edit_unfloored(ui);
         // The text shows only inside the text part, however wide the line is.
         if galley.is_none() {
-            // The caret stands across the edge of the first letter, so a focused line leaves room for its outer half.
-            let caret = if had_focus && !multiline { super::style::caret_width(ui.ctx()) / 2.0 } else { 0.0 };
+            let caret = caret_room(ui.ctx(), had_focus && !multiline);
             ui.set_clip_rect(rect.expand2(egui::vec2(caret, 0.0)).intersect(ui.clip_rect()));
         }
         if !enabled && !focusable {
             super::style::disable_without_fade(ui);
         }
-        // The placeholder is the faint text colour, or the muted one on a fill the faint one does not read on, and the
-        // disabled one when the field is off.
-        let text_colors = &tokens.color.text;
-        let hint_color = match (enabled, muted_hint) {
-            (false, _) => text_colors.disabled,
-            (true, true) => text_colors.muted,
-            (true, false) => text_colors.faint,
-        };
-        // A picker's search field keeps its hint well under the names below it.
-        let hint_color = match env.get::<crate::style::PopupLook>() {
-            crate::style::PopupLook::Picker if enabled => text_colors.normal.with_alpha(PICKER_HINT),
-            _ => hint_color,
-        };
-        super::style::set_hint_color(ui, crate::style::rgba_color(hint_color));
+        super::style::set_hint_color(ui, crate::style::rgba_color(hint_ink(env, enabled, muted_hint)));
         super::style::set_text_cursor(ui, caret_visible);
         super::style::set_text_selection(ui, crate::style::rgba_color(selection.0), crate::style::rgba_color(selection.1));
         let mut read = text.as_str();
@@ -410,6 +396,24 @@ pub(crate) fn show(ui: &mut Ui, env: &crate::runtime::env::Env, edit: Edit<'_>) 
         galley: output.galley,
         galley_pos: output.galley_pos,
         elided: elided.get(),
+    }
+}
+
+/// The room a single line keeps past each side of its text part: half the caret's width while focused, as the caret
+/// stands across the edge of the first letter.
+fn caret_room(ctx: &Context, focused_line: bool) -> f32 {
+    if focused_line { super::style::caret_width(ctx) / 2.0 } else { 0.0 }
+}
+
+/// The placeholder's ink: the faint text colour, or the muted one on a fill the faint one does not read on, and the
+/// disabled one when the field is off. A picker's search field keeps its hint well under the names below it.
+fn hint_ink(env: &Env, enabled: bool, muted_hint: bool) -> craft_theme::Rgba {
+    let text_colors = &env.tokens.color.text;
+    match (enabled, muted_hint, env.get::<crate::style::PopupLook>()) {
+        (false, _, _) => text_colors.disabled,
+        (true, _, crate::style::PopupLook::Picker) => text_colors.normal.with_alpha(PICKER_HINT),
+        (true, true, _) => text_colors.muted,
+        (true, false, _) => text_colors.faint,
     }
 }
 
