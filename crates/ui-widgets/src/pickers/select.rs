@@ -15,7 +15,7 @@ use crate::contract::overlay::{Popup, Trigger};
 use crate::contract::{
     Access, Bind, BindMut, BodyCx, CollectionEvent, Common, Component, Cx, Edit as _, EditResponse, Entry, Focus as _, InBar, LeadOnOpen, LeadSource,
     MeasureCx, Name, Numeric, Overlay, OverlayUi, Overlays as _, PaintUi, PartsCx, Pointer as _, PopupHandle, PopupKind, Props as _, Role, Show as _,
-    ShowCollection as _, ShowContainer as _, Sizing, WordSetCx as _, lead_position, step_stop, step_stops,
+    ShowCollection as _, ShowContainer as _, Sizing, Styled as _, WordSetCx as _, lead_position, step_stop, step_stops,
 };
 use crate::controls::disclosure::DropdownArrow;
 use crate::display::{Divider, Shade, Text};

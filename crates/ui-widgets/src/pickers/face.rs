@@ -4,7 +4,7 @@ use crate::contract::{Common, Component, Cx, MeasureCx, PaintUi, Pointer as _, P
 use crate::controls::disclosure::DropdownArrow;
 use crate::list::{RowThumb, ThumbAspect, ThumbPaint, ThumbSize};
 use crate::primitives::{ContentPainterCx, IconSpec, Span, TextRun};
-use crate::runtime::env::{Env, Label};
+use crate::runtime::env::Label;
 use crate::style::{ComponentStyle, IconLook, Ink, PopupLook, StyleCx, TextLook, TypeRole};
 use crate::text::{Adornment, FieldStyle, place, reserve};
 use craft_behavior::{Flow, Insets, Metrics, Proposal, Sense};
@@ -233,12 +233,12 @@ impl<'a> SelectFace<'a> {
         if self.mark.is_some() { &style.marked } else { &style.field }
     }
 
-    /// The trailing glyph: the mark, else the chevron `env` names.
-    fn chevron(&self, env: &Env) -> Adornment {
-        let arrow = env.get::<DropdownArrow>();
+    /// The trailing glyph: the mark, else the scope's `arrow`, or the joined chevron in a scope whose lists are joined
+    /// to their fields.
+    fn chevron(&self, arrow: DropdownArrow, popup: PopupLook) -> Adornment {
         match &self.mark {
             Some(mark) => Adornment::glyph(mark.clone()),
-            None if self.arrow.is_none() && !self.quiet_ink && env.get::<PopupLook>() == PopupLook::Joined => {
+            None if self.arrow.is_none() && !self.quiet_ink && popup == PopupLook::Joined => {
                 Adornment::glyph(crate::controls::disclosure::DisclosureGlyph::joined(self.list_open))
             }
             None => Adornment::glyph(crate::controls::disclosure::DisclosureGlyph::dropdown_of(self.arrow.unwrap_or(arrow))),
@@ -345,7 +345,7 @@ impl Component for SelectFace<'_> {
             (Some(_), false) => cx.style.thumb,
             (Some(_), true) => cx.style.thumb + cx.style.caption_gap + caption.y,
         };
-        let chevron = [self.chevron(cx.env)];
+        let chevron = [self.chevron(cx.env.get(), cx.env.get())];
         let beside = self.lead(cx.style, caption.x) + reserve(self.trailing_field(cx.style), &self.leading_glyphs(), self.trailing(&chevron));
         if self.fit && self.name {
             // A fitted box is at most a field length, padding included; a longer text elides, down to its readable
@@ -358,7 +358,7 @@ impl Component for SelectFace<'_> {
     }
 
     fn paint(&mut self, ui: &mut PaintUi<'_>, cx: &Cx<'_, Self>) {
-        let chevron = [self.chevron(cx.env)];
+        let chevron = [self.chevron(cx.env.get(), cx.env.get())];
         let rtl = cx.flow.is_rtl();
         let mut flow = Flow::new(cx.content_rect, rtl);
         let caption = self.caption_run(&cx.style.caption).map(|run| ui.draw().layout(&run.color(cx.resolve(&cx.style.caption.color)), f32::INFINITY));
