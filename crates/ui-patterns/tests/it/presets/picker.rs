@@ -745,6 +745,6 @@ fn a_picker_with_a_browser_height_shows_more_of_a_long_library_the_higher_it_is(
         fixture.idle(3);
         fixture.by_role(Role::DIALOG).first().expect("the popover shows").rect.height()
     };
-    let (low, high) = (popover(200.0), popover(300.0));
-    assert!((high - low - 100.0).abs() < 1.0, "the popover follows the height asked for: {low}, {high}");
+    let (low, high) = (popover(200.0), popover(500.0));
+    assert!((high - low - 300.0).abs() < 1.0, "the popover follows the height asked for: {low}, {high}");
 }

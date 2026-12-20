@@ -47,6 +47,10 @@ use std::ops::RangeInclusive;
 /// The space between the point and the near edge of a picker opened at it (`open_at`).
 const POINT_GAP: f32 = 8.0;
 
+/// The room a popover whose presets take a height of their own (`browser_height`) may need beside them, in points: its
+/// edges, its padding and the foot under the presets.
+const BROWSER_HEIGHT_ROOM: f32 = 24.0;
+
 /// Where a picker opened at a point (`PresetPicker::at`) sits: after the point in reading order, `POINT_GAP` from it, its top at the point's
 /// height, moved up only as far as the window needs. It never covers the point: where the gap would put it over the
 /// point (it took the other side at the window's edge), it stays without the gap.
@@ -319,7 +323,7 @@ pub struct PresetPicker<'a, K: Value + Eq + Hash + MemoProps + 'static> {
     #[prop]
     max_rows: Option<u16>,
     /// The height the popover's browser offers its presets and the controls over them, in points, in place of the
-    /// popover's own share of the window; more presets scroll.
+    /// popover's own share of the window, which the popover may then pass; more presets scroll.
     #[prop(quantity = "points")]
     browser_height: Option<f32>,
     /// How the popover's browser sets its groups apart.
@@ -661,7 +665,9 @@ impl<'a, K: Value + Eq + Hash + MemoProps + 'static> PresetPicker<'a, K> {
             // share of the window, as a select's list, and it scrolls beyond. Where its fixed parts (a head, the
             // toolbar, a band, the footer) take that share, the share gives way to them and a row of presets, so a
             // rename or a reveal has its row to show and focus.
-            let floor = session.floor;
+            // A height of the presets' own also wins over the share: cut to it, the last rows would never scroll into view.
+            let asked = browser_height.map(|height| height + BROWSER_HEIGHT_ROOM);
+            let floor = session.floor.into_iter().chain(asked).reduce(f32::max);
             let popover = match (&face_edit, at) {
                 (Some(edit), _) => popover.opened_by(&edit.response).overlay(|overlay| {
                     let overlay = overlay.fit(crate::contract::Overlay::dropdown().fit);
