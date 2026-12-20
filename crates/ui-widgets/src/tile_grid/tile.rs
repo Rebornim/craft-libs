@@ -1562,8 +1562,7 @@ impl Component for Tile<'_> {
                 } else if style.sizes.card {
                     ui.draw().surface(picture, SurfaceKind::Sunken, Corners::All);
                 } else if !self.plateless {
-                    let corners = if style.sizes.whole_pick { style.surface.radius } else { flat };
-                    ui.draw().fill(&PaintShape::Rect(picture, corners), placeholder);
+                    ui.draw().fill(&PaintShape::Rect(picture, style.well_corners()), placeholder);
                 }
             }
         }
@@ -1649,6 +1648,13 @@ impl Component for Tile<'_> {
 
     fn finish(self, cx: Cx<'_, Self>) -> TileOutput {
         TileOutput { response: cx.response.clone(), event: self.event, caption: self.caption_rect }
+    }
+}
+
+impl TileStyle {
+    /// The corners of the well under a plain tile's picture: those of the tile picked as a whole, else square.
+    fn well_corners(&self) -> CornerRadius {
+        if self.sizes.whole_pick { self.surface.radius } else { CornerRadius::ZERO }
     }
 }
 

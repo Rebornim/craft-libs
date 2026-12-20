@@ -254,7 +254,7 @@ impl GridSizes {
         let spacing = if !card && cx.env::<TilePick>() == TilePick::Tile {
             let (gap, typography) = (&cx.tokens.space.gap, &cx.tokens.typography);
             let mut close = ArrangeSpacing::new(gap.tight, WHOLE_INSET, grid.items.row_height.of(cx));
-            close.row_gap = gap.inline;
+            close.row_air = gap.inline - gap.tight;
             if grid.group_heads == GroupHeads::Plain {
                 close.group_header = typography.get(TypeRole::BodyStrong).line_height + gap.item;
                 close.nested_header = Some(typography.get(TypeRole::Caption).line_height + gap.inline);

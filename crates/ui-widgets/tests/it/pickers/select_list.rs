@@ -267,15 +267,15 @@ fn chosen_row_paint(chosen: craft_ui::list::ChosenOption) -> (Vec<egui::Color32>
     (fills, edges)
 }
 
-/// Under `ChosenOption::Tint` (TextureCraft's) the chosen row of an open list has a fill of its own and no outline; by
-/// default it has an outline.
+/// Under `ChosenOption::Tint` (TextureCraft's) the chosen row of an open list has a fill of its own inside a quiet
+/// hairline, not the default's outline in the accent.
 #[trial]
-fn a_tinted_chosen_option_has_a_fill_of_its_own_and_no_outline() {
+fn a_tinted_chosen_option_has_a_fill_and_an_edge_of_its_own() {
     let (fills, edges) = chosen_row_paint(craft_ui::list::ChosenOption::Selected);
     assert!(!fills.is_empty() && !edges.is_empty(), "by default the chosen row has a fill and an outline: {fills:?} {edges:?}");
     let (tinted, outlined) = chosen_row_paint(craft_ui::list::ChosenOption::Tint);
     assert!(!tinted.is_empty() && tinted != fills, "the tint is a fill of its own: {tinted:?} against {fills:?}");
-    assert!(outlined.is_empty(), "the tinted row has no outline: {outlined:?}");
+    assert!(!outlined.is_empty() && outlined != edges, "the tint's edge is not the accent outline: {outlined:?} against {edges:?}");
 }
 
 /// By default a group's heading in the open list is a list heading row, in no caption role.
