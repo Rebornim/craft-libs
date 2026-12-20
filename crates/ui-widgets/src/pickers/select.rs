@@ -26,7 +26,7 @@ use crate::primitives::{ContentPainterCx, IconSpec};
 use crate::runtime::env::Label;
 use crate::runtime::focus::FocusMove;
 use crate::runtime::overlay::CloseReason;
-use crate::style::{ComponentStyle, Ink, StyleCx, SurfaceKind, SurfaceLook, TextLook, TypeRole, UiTokens};
+use crate::style::{ComponentStyle, Ink, PopupLook, StyleCx, SurfaceKind, SurfaceLook, TextLook, TypeRole, UiTokens};
 use craft_behavior::nav::{StepResult, ValueAxes, ValueSteps};
 use craft_behavior::overlay::MinWidth;
 use craft_behavior::{
@@ -508,6 +508,22 @@ fn button_box(cx: &StyleCx<'_>) -> SurfaceLook {
     look.radius(UiTokens::corner((cx.tokens.shape.radius.window - 1.0).max(0.0)))
 }
 
+/// The closed box of a field joined to its list ([`PopupLook::Joined`]): the list's own fill and light edge, also while
+/// it is open, with the focus colour for keyboard focus. A disabled box is filled with the divider colour.
+fn joined_box(cx: &StyleCx<'_>) -> SurfaceLook {
+    let mut look = cx.outlined();
+    let rest = look.fill.off.rest;
+    look.fill.off.disabled = cx.color(cx.tokens.color.line.divider);
+    look.fill = look.fill.when(Flags::OPEN, rest);
+    if let Some(border) = &mut look.border {
+        let rest = border.off.rest;
+        border.off.disabled = rest;
+        let focus = cx.color(cx.tokens.color.line.focus);
+        *border = border.clone().when(Flags::FOCUS_VISIBLE, focus).when(Flags::RECORDING, cx.recording_edge()).when(Flags::OPEN, rest);
+    }
+    look
+}
+
 /// The closed box of a [`SelectLook::Mark`] select: no fill at rest, the hover fill under the pointer, and no edge, so
 /// the framework's focus ring marks keyboard focus.
 fn label_box(cx: &StyleCx<'_>) -> SurfaceLook {
@@ -549,6 +565,7 @@ impl<T: Value + 'static> Component for Select<'_, T> {
         let muted = cx.color(cx.tokens.color.text.faint);
         let ink = if key.look == SelectLook::PlainText { cx.color(cx.tokens.color.text.muted) } else { cx.ink(Ink::OnPanel) };
         let surface = match key.look {
+            SelectLook::Field if cx.env::<PopupLook>() == PopupLook::Joined => joined_box(cx),
             SelectLook::Field | SelectLook::Fitted => cx.dropdown(),
             SelectLook::Quiet | SelectLook::Caption => borderless(cx, cx.tokens.color.surface.panel),
             SelectLook::Filled => borderless(cx, cx.tokens.color.surface.control),
@@ -795,7 +812,11 @@ impl<T: Value + 'static> Component for Select<'_, T> {
             let options = List::options(name.clone()).id(list).empty(words.no_matches.clone()).selection(Bind::given(selection)).lead_on_open(lead);
             // Under command rows as wide as the list's widest row, each option spans the list too, its pick filling
             // the row (a workspace menu's longest command is wider than its names).
-            let options = if self.menu_rows { options.row_height(crate::contract::RowHeight::Menu) } else { options };
+            let options = match cx.env.get::<PopupLook>() {
+                _ if self.menu_rows => options.row_height(crate::contract::RowHeight::Menu),
+                PopupLook::Joined => options.row_height(crate::contract::RowHeight::Compact),
+                _ => options,
+            };
             let options = if list_actions.is_some() { options.sizing(Sizing::FillWidth) } else { options };
             // The wheel steps over the entries the search query leaves shown, so each notch reaches a row to lead with.
             let wheeled = notches.and_then(|notches| {
@@ -900,7 +921,8 @@ impl<T: Value + 'static> Component for Select<'_, T> {
                 .fit(self.fits(cx.resolved.sizing(), cx.env.get::<InBar>().0))
                 .role(self.look.role())
                 .quiet_ink(self.look == SelectLook::PlainText)
-                .arrow(self.look.arrow()),
+                .arrow(self.look.arrow())
+                .list_open(cx.state().flags.contains(Flags::OPEN)),
         );
         if let Some(icon) = self.face_icon.as_ref().or_else(|| held.and_then(|at| self.entries[at].icon_spec())) {
             face = face.leading(icon.clone());

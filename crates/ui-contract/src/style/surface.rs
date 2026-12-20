@@ -136,6 +136,11 @@ pub(crate) fn band_color(tokens: &UiTokens, fill: BandFill) -> Option<Color32> {
     }
 }
 
+/// How far the edge of an outlined box ([`StyleCx::outlined`](super::StyleCx::outlined)) goes from the theme's line to its text.
+pub(crate) const OUTLINED_EDGE_INK: f32 = 0.5;
+/// How much of the app's background an outlined box lays over the surface it stands on.
+pub(crate) const OUTLINED_FILL: f32 = 0.5;
+
 /// How much of `surface.background` a hard shadow keeps, the rest black.
 const HARD_SHADOW_SHARE: f32 = 0.45;
 
@@ -159,6 +164,11 @@ pub(crate) fn container_style(tokens: &UiTokens, kind: SurfaceKind, look: PopupL
         PopupLook::Card => (style.fill, colors.line.divider, radius.surface + tokens.space.pad.chip, style.shadow),
         PopupLook::Tool => (color(colors.surface.background), colors.line.control_edge, radius.window, hard([3, 4])),
         PopupLook::Picker => (style.fill, colors.line.control_edge, radius.window + 1.0, hard([2, 4])),
+        PopupLook::Joined => {
+            let fill = craft_theme::over(colors.surface.background.faded(OUTLINED_FILL), colors.surface.panel);
+            let edge = craft_theme::over(colors.text.normal.faded(OUTLINED_EDGE_INK), colors.line.control_edge);
+            (color(fill), edge, radius.control, style.shadow)
+        }
     };
     let edge = SurfaceEdge::Border(Stroke::new(StrokeStep::W1.width(1.0), color(edge)));
     let mut radius = UiTokens::corner(radius);

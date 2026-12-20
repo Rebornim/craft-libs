@@ -30,6 +30,9 @@ use egui::{CornerRadius, Pos2, Rect, Vec2};
 /// The room above and under a group's title in its options' own size, together, in points.
 const CAPTION_HEAD_AIR: f32 = 1.5;
 
+/// The room beside the label of a [`ChosenOption::Sunken`] option, in points.
+const JOINED_OPTION_PAD: f32 = 3.0;
+
 /// How far a group's title is moved in its line, in points: up over the options of a list, down over the tiles of a grid.
 const TITLE_DROP: f32 = 0.5;
 
@@ -110,6 +113,9 @@ impl Component for ListRow<'_> {
                 let width = if key.snug { 0.0 } else { tokens.stroke.thin };
                 surface = surface.border(edge, width).radius(UiTokens::corner((tokens.shape.radius.window - 1.0).max(0.0)));
             }
+            if cx.env::<ChosenOption>() == ChosenOption::Sunken && cx.contrast() != Contrast::High {
+                surface = surface.border(Stateful::new(c(clear)), 0.0);
+            }
         }
         let ink = |base: Rgba| row_ink_of(cx, c(base), form);
         // The label and text cells of a toned row take its tone's ink; a `Neutral` tone reads `text.normal` below.
@@ -133,6 +139,10 @@ impl Component for ListRow<'_> {
         // Tinted options in menu rows keep a push button's room beside their label.
         if form == RowForm::Option && key.rows == RowHeight::Menu && cx.env::<ChosenOption>() == ChosenOption::Tint && !key.caption_head {
             sizes.pad = if key.snug { tokens.space.gap.tight } else { tokens.space.pad.regular };
+        }
+        // Options joined to their field line up with the text in it.
+        if form == RowForm::Option && cx.env::<ChosenOption>() == ChosenOption::Sunken {
+            sizes.pad = JOINED_OPTION_PAD;
         }
         // A plain title stands just inside the tiles it heads.
         if key.still {
