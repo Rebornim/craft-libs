@@ -35,6 +35,15 @@ Opt-in looks for an app whose accent stays on edges and tints. Every default sta
 - `PassingToast::Compact`, an opt-in look: a passing toast is a small card in the panel's colours, edged in its tone, with
   its text alone, a text step larger. It leaves by its timeout. A toast with no timeout or with progress keeps its close glyph, and a decision
   card is unchanged.
+### craft-ui-widgets, craft-layers: softer layer rows
+
+- `list::ThumbAir` sets how much height a row keeps free round its thumbnail, and `ListRow::extra_thumb_mark` shows a
+  small unframed mark in a thumbnail's place. `LayersPanel::quiet_mask_slot` draws the empty mask slot as one.
+- `list::RowDress::Soft` gives a layer's rows rounded thumbnails, guide lines, eyes that are set in with their row and a
+  lighter ground on every second row, over a strip of the panel. The default dress is unchanged.
+  `ItemSource::toggle_inset` tells a collection where such a row draws its toggle cells, so a press finds them there.
+- `SelectLook::RowText` and `NumberField::text_figures`: `BlendArrangement::StackedText` sets its mode and its percent
+  as text, with a small arrow close to the mode; in the soft dress the two stand as close as lines of text.
 
 ### craft-audio: check a WAV file from its header alone
 

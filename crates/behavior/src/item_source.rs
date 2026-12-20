@@ -143,6 +143,13 @@ pub trait ItemSource<K>: DisplayOrder<K> {
     fn sub_row(&self, _at: usize) -> Option<usize> {
         None
     }
+
+    /// How far in from their columns entry `at` draws its toggle cells, in points, when a row moves with its level as a
+    /// whole; `step` is the collection's own indent step. A press and a sweep find the cells there. A sub-row's cells
+    /// follow `sub_row` instead.
+    fn toggle_inset(&self, _at: usize, _step: f32) -> f32 {
+        0.0
+    }
 }
 
 /// `DisplayOrder` as the key-free outline the navigation core steps over.

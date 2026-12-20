@@ -42,7 +42,7 @@ pub use placement::indent_steps;
 pub use placement::placement_under_fixed_sizes;
 pub use placement::{TreeLeaves, tree_steps};
 pub(crate) use placement::{chip_column_width, chip_strip_width};
-pub use style::{ChosenOption, CommandHighlight, HoverTint, ListRowStyle, RowStyleCx, SelectedTint, ThumbRows, TreeIndent};
+pub use style::{ChosenOption, CommandHighlight, HoverTint, ListRowStyle, RowDress, RowStyleCx, SelectedTint, ThumbAir, ThumbRows, TreeIndent};
 pub(crate) use thumb::RowThumb;
 use thumb::ThumbPayload;
 pub(super) use thumb::{InkedThumbPaint, Thumb};
@@ -1134,7 +1134,14 @@ impl<'a> ListRow<'a> {
     /// thumbnails never drop out for width: the label is cut first. Nothing is drawn without a first thumbnail.
     #[must_use]
     pub fn extra_thumb(mut self, paint: impl FnOnce(&ContentPainterCx, Rect) + 'a) -> Self {
-        self.extras.push(Thumb { paint: Some(Box::new(paint)), link: None, aspect: None });
+        self.extras.push(Thumb { paint: Some(Box::new(paint)), link: None, aspect: None, bare: false });
+        self
+    }
+
+    /// An [`extra_thumb`](Self::extra_thumb) that is a small mark: an icon wide, with no frame round it.
+    #[must_use]
+    pub fn extra_thumb_mark(mut self, paint: impl FnOnce(&ContentPainterCx, Rect) + 'a) -> Self {
+        self.extras.push(Thumb { paint: Some(Box::new(paint)), link: None, aspect: None, bare: true });
         self
     }
 
@@ -1142,7 +1149,7 @@ impl<'a> ListRow<'a> {
     /// ([`thumb_fit`](Self::thumb_fit)); in other rows it takes the first thumbnail's size as any extra one does.
     #[must_use]
     pub fn extra_thumb_fit(mut self, aspect: ThumbAspect, paint: impl FnOnce(&ContentPainterCx, Rect) + 'a) -> Self {
-        self.extras.push(Thumb { paint: Some(Box::new(paint)), link: None, aspect: Some(aspect) });
+        self.extras.push(Thumb { paint: Some(Box::new(paint)), link: None, aspect: Some(aspect), bare: false });
         self
     }
 

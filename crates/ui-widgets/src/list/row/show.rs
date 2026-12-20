@@ -86,7 +86,8 @@ impl Component for ListRow<'_> {
             // The collection's current item is framed in the accent, as a grid's current tile is; a selected layer row
             // is outlined where its fill alone does not show.
             let edge = Stateful::new(c(clear)).when(Flags::CURRENT, c(colors.accent.indicator));
-            let edge = if key.layer { edge.when(Flags::SELECTED, c(selected_outline(cx))) } else { edge };
+            let soft = super::style::soft_dress(cx, key.layer);
+            let edge = if key.layer && !soft { edge.when(Flags::SELECTED, c(selected_outline(cx))) } else { edge };
             surface = surface.border(edge, tokens.stroke.thin);
         }
         if form == RowForm::Option {
@@ -105,7 +106,7 @@ impl Component for ListRow<'_> {
             _ if cx.env::<ControlPlace>() == ControlPlace::SideMenu && !key.sub_row => TypeRole::BodyLarge,
             _ => TypeRole::Body,
         });
-        let sizes = Sizes::of(cx, role, key.rows, key.sub_row, key.label_least);
+        let sizes = Sizes::of(cx, role, key.rows, key.sub_row, key.layer, key.label_least);
         let muted = match key.ink {
             RowInk::Dimmed => text.faint,
             RowInk::Disabled => text.disabled,
@@ -138,6 +139,7 @@ impl Component for ListRow<'_> {
             detail: TextLook::new(
                 TypeRole::Caption,
                 match key.detail_tone {
+                    Tone::Neutral if sizes.soft => Stateful::new(c(super::style::soft_detail(cx))),
                     Tone::Neutral => ink(text.faint),
                     Tone::Good => ink(colors.status.good.on_neutral),
                     Tone::Warn => ink(colors.status.warn.on_neutral),
@@ -152,7 +154,9 @@ impl Component for ListRow<'_> {
             accent_text: c(colors.accent.text),
             toggle_box: c(colors.line.control_edge),
             toggle_box_fill: c(colors.surface.sunken),
-            thumb_frame: c(colors.line.frame),
+            thumb_frame: c(if sizes.soft { colors.line.button_edge } else { colors.line.frame }),
+            foot: c(colors.surface.panel),
+            thumb_target: c(colors.accent.indicator),
             separator: crate::display::divider::SeparatorRule::of(cx),
             card_fill,
             sizes,
@@ -244,12 +248,13 @@ impl Component for ListRow<'_> {
         if cx.proposal == Proposal::Min {
             return Vec2::new(probe_min, height);
         }
-        let label = document.map_or_else(|| cx.layout(&self.label_run(cx.resolved.label).role(cx.style.text.role)).size().x, |size| size.x);
+        let label =
+            document.map_or_else(|| cx.layout(&self.label_run(cx.resolved.label, &cx.style.sizes).role(cx.style.text.role)).size().x, |size| size.x);
         // The label band holds the detail line under the label, so it is as wide as the wider of the two.
         // A detail after the label adds its width and the gap before it.
         let label = match (self.detail.as_ref().filter(|_| self.detail_line()), self.detail_after_label()) {
-            (Some(detail), _) => label.max(cx.layout(&self.detail_run(detail).role(cx.style.detail.role)).size().x),
-            (None, Some(detail)) => label + sizes.gap + cx.layout(&self.detail_run(detail).role(cx.style.detail.role)).size().x,
+            (Some(detail), _) => label.max(cx.layout(&self.detail_run(detail, sizes).role(cx.style.detail.role)).size().x),
+            (None, Some(detail)) => label + sizes.gap + cx.layout(&self.detail_run(detail, sizes).role(cx.style.detail.role)).size().x,
             (None, None) => label,
         };
         let label = label.max(self.below_width(sizes)).max(self.label_field.as_ref().and_then(|field| field.size).map_or(0.0, |size| size.ideal.x));
@@ -276,7 +281,8 @@ impl Component for ListRow<'_> {
         self.measure_hosted(cx);
         let mut widths = self.widths(&cx.style.sizes, &|run| cx.layout_at(run, f32::INFINITY).size().x);
         if self.trailing_after_label {
-            widths.label_text = Some(cx.layout_at(&self.label_run(cx.resolved.label).role(cx.style.text.role), f32::INFINITY).size().x);
+            widths.label_text =
+                Some(cx.layout_at(&self.label_run(cx.resolved.label, &cx.style.sizes).role(cx.style.text.role), f32::INFINITY).size().x);
         }
         let placed = self.place(&cx.style.sizes, &widths, rect, cx.flow.is_rtl());
         let badge = self.badge_slot(&placed, &cx.style.sizes, cx.flow.is_rtl());
@@ -660,7 +666,8 @@ impl Component for ListRow<'_> {
         }
         let mut widths = self.widths(sizes, &|run| ui.draw().layout(run, f32::INFINITY).size().x);
         if self.trailing_after_label {
-            widths.label_text = Some(ui.draw().layout(&self.label_run(cx.resolved.label).role(style.text.role), f32::INFINITY).size().x);
+            widths.label_text =
+                Some(ui.draw().layout(&self.label_run(cx.resolved.label, &style.sizes).role(style.text.role), f32::INFINITY).size().x);
         }
         let placed = self.place(sizes, &widths, rect, rtl);
         self.label_rect = placed.label;
@@ -684,6 +691,7 @@ impl Component for ListRow<'_> {
         self.paint_toggles(ui, cx, &placed);
         let ink = cx.resolve(&style.text.color);
         self.paint_marks(&ui.draw(), cx, &placed, ink);
+        self.paint_foot(&ui.draw(), cx);
         let label_hue = self.hued(ui, cx, HueTarget::Label);
         // The row's icon ink: a data hue aimed at the icon, else the style's icon ink. An inked thumbnail takes it too.
         let icon_ink = self.hued(ui, cx, HueTarget::Icon).unwrap_or_else(|| cx.resolve(&style.icon.color));
