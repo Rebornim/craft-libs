@@ -489,11 +489,17 @@ fn borderless(cx: &StyleCx<'_>, fill: craft_theme::Rgba) -> SurfaceLook {
     SurfaceLook::new(fill).radius(cx.surface(SurfaceKind::Well).radius).border(edge, cx.tokens.stroke.thin).border_replaces_edge()
 }
 
-/// The closed box of a [`SelectLook::Button`] select: the filled box, its edge showing for keyboard focus only, so a
-/// button pressed open keeps its plain face.
+/// The closed box of a [`SelectLook::Button`] select: the filled box, its edge in the focus colour for keyboard focus
+/// only: a button pressed open stands in a quiet hairline.
 fn button_box(cx: &StyleCx<'_>) -> SurfaceLook {
     let mut look = borderless(cx, cx.tokens.color.surface.control);
-    let edge = look.fill.clone().when(Flags::FOCUS_VISIBLE, cx.color(cx.tokens.color.line.focus)).when(Flags::RECORDING, cx.recording_edge());
+    let open = cx.color(cx.tokens.color.line.control_edge);
+    let edge = look
+        .fill
+        .clone()
+        .when(Flags::OPEN, open)
+        .when(Flags::FOCUS_VISIBLE, cx.color(cx.tokens.color.line.focus))
+        .when(Flags::RECORDING, cx.recording_edge());
     if let Some(border) = &mut look.border {
         *border = edge;
     }
@@ -552,7 +558,8 @@ impl<T: Value + 'static> Component for Select<'_, T> {
         let metrics = if quiet_box && !key.number_cell {
             Metrics::new().min_size(Vec2::new(cx.tokens.size.length.short, 0.0)).least_width(0.0)
         } else if key.look == SelectLook::Button {
-            Metrics::new().min_size(Vec2::new(cx.tokens.size.length.short + cx.tokens.size.button + cx.tokens.space.pad.regular, 0.0))
+            let space = &cx.tokens.space;
+            Metrics::new().min_size(Vec2::new(cx.tokens.size.length.short + cx.tokens.size.button + space.pad.regular + space.gap.tight, 0.0))
         } else {
             Metrics::new()
         };

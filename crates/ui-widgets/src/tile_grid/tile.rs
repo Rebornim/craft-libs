@@ -292,7 +292,7 @@ impl AroundPicture {
 const WHOLE_NAME_SCALE: f32 = 0.95;
 
 /// From the picture to the tile's side under [`TilePick::Tile`], in points.
-const WHOLE_SIDE: f32 = 6.833;
+const WHOLE_SIDE: f32 = 7.0;
 
 /// The height of the name's band under [`TilePick::Tile`], in points: the second line's descent ends in the gap below.
 const WHOLE_BAND: f32 = 24.0;
