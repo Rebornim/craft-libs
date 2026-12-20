@@ -1,7 +1,7 @@
 //! The item step's `ShapeHooks`: the pipeline's calls into a collection's rows.
 
 use super::drag::Drags;
-use super::geometry::bar_track;
+use super::geometry::{bar_track, bar_view};
 use super::header::HeaderMemory;
 use super::members::Member;
 use super::{Held, ITEM_NODE, ItemsHooks, LastLayout, Lead, LeftEnd, Placement, Renaming, Rows, SCROLL, SCROLL_X, Scrolled, Source, section_part};
@@ -319,7 +319,7 @@ impl<C: Collection> ShapeHooks<C> for ItemsHooks<'_, '_, C> {
         }
         let view = self.below_header(pcx.content_rect);
         let look = bar_look(pcx.tokens, pcx.env, comp.items().docked_bar);
-        let track = bar_track(view, look.thickness, pcx.flow.is_rtl());
+        let track = bar_track(bar_view(view, pcx.env.get::<ScrollBarRest>()), look.thickness, pcx.flow.is_rtl());
         if self.horizontal_bar > 0.0 {
             let look = bar_look(pcx.tokens, pcx.env, true);
             let (lane, span) = horizontal_scroll(view, self.horizontal_bar, self.content.x, self.offset_x);
@@ -1451,11 +1451,19 @@ fn paint_scroll_bar(ui: &Ui, env: &Env, core: &mut CxCore<'_>, frame: &RowsFrame
         let state = core.scroll_bar_state(SCROLL_X);
         ui.painter().extend(ScrollBar::shapes(&look, track, Axis::X, rtl, &span, &state));
     }
-    if frame.bar {
-        let track = bar_track(rect, look.thickness, rtl);
+    let rest = env.get::<ScrollBarRest>();
+    if frame.bar && (rest != ScrollBarRest::Pointed || ui.rect_contains_pointer(bar_view(rect, rest))) {
+        let track = bar_track(bar_view(rect, rest), look.thickness, rtl);
         let span = ScrollSpan::new(least..most + f64::from(rect.height()), offset.y..offset.y + f64::from(rect.height()));
         let state = core.scroll_bar_state(SCROLL);
-        ui.painter().extend(ScrollBar::shapes(&look, track, Axis::Y, rtl, &zoomable(span, frame.zooms), &state));
+        ui.painter().with_clip_rect(ui.clip_rect().union(track)).extend(ScrollBar::shapes(
+            &look,
+            track,
+            Axis::Y,
+            rtl,
+            &zoomable(span, frame.zooms),
+            &state,
+        ));
     }
     let id = core.id;
     middle_mark(ui, env, core.memory.session::<MiddleScroll>(sub(id, "middle")), rect);

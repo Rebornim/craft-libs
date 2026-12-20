@@ -94,6 +94,7 @@ impl FieldStyle {
         self.surface = self.surface.radius(UiTokens::corner((cx.tokens.shape.radius.window - 1.0).max(0.0)));
         self.metrics = self.metrics.padding(Insets::horizontal(PICKER_GLYPH_PAD)).gap(PICKER_GLYPH_PAD - cx.tokens.stroke.thin);
         self.glyph.side = cx.tokens.size.icon.glyph_md + cx.tokens.stroke.thin;
+        self.glyph.color = Stateful::new(cx.color(cx.tokens.color.text.muted));
         self
     }
 

@@ -155,8 +155,8 @@ pub enum ChosenOption {
     /// `accent.fill` with `text.on_accent_fill`, apart from a list's selected rows, and no mark column: the fill alone
     /// marks the chosen row. FilmCraft's.
     Accent,
-    /// A quiet tint of the accent over the popup in a `line.control_edge` hairline, with the row's own ink and no mark
-    /// column: the tint marks the chosen row. High contrast keeps the outline. TextureCraft's.
+    /// A quiet tint of the accent over the popup in a `line.control_edge` hairline, with the strongest ink and no mark
+    /// column: the tint marks the chosen row. The row under the pointer reads in that ink too. High contrast keeps the outline. TextureCraft's.
     Tint,
 }
 
@@ -177,10 +177,16 @@ impl ChosenOption {
             ChosenOption::Accent => (colors.accent.fill, colors.text.on_accent_fill),
             ChosenOption::Tint => {
                 let [red, green, blue, _] = colors.accent.indicator.0;
-                (over(Rgba([red, green, blue, CHOSEN_TINT]), colors.surface.panel), colors.text.normal)
+                (over(Rgba([red, green, blue, CHOSEN_TINT]), colors.surface.panel), strong_ink(colors.text.normal))
             }
         }
     }
+}
+
+/// The ink a lit row's text takes in place of `text`: white for a light ink, black for a dark one.
+pub(crate) fn strong_ink(text: Rgba) -> Rgba {
+    let light = text.to_oklab().l > 0.5;
+    if light { Rgba([255, 255, 255, 255]) } else { Rgba([0, 0, 0, 255]) }
 }
 
 /// How tall a row with a thumbnail stands, and how far a tree row indents per level. An app sets it at its root or on
@@ -320,6 +326,8 @@ enum RuleInk {
     Base,
     OnSelected,
     OnAccentFill,
+    /// The strongest ink ([`strong_ink`]).
+    Strong,
 }
 
 /// A flag rule of a row: the fill it paints and whether its ink is the selection's paired ink.
@@ -348,12 +356,13 @@ fn flag_rules(form: RowForm, highlight: CommandHighlight, chosen: ChosenOption) 
             return vec![emphasized, lead];
         }
         RowForm::Option => {
+            let lit = if chosen == ChosenOption::Tint { RuleInk::Strong } else { RuleInk::Base };
             let chosen = match chosen {
                 ChosenOption::Selected => FlagRule { flags: Flags::SELECTED, fill: RuleFill::Selected, ink: RuleInk::OnSelected },
                 ChosenOption::Accent => FlagRule { flags: Flags::SELECTED, fill: RuleFill::Accent, ink: RuleInk::OnAccentFill },
-                ChosenOption::Tint => FlagRule { flags: Flags::SELECTED, fill: RuleFill::Chosen, ink: RuleInk::Base },
+                ChosenOption::Tint => FlagRule { flags: Flags::SELECTED, fill: RuleFill::Chosen, ink: RuleInk::Strong },
             };
-            return vec![chosen, FlagRule { flags: Flags::LEAD, fill: RuleFill::Hover, ink: RuleInk::Base }];
+            return vec![chosen, FlagRule { flags: Flags::LEAD, fill: RuleFill::Hover, ink: lit }];
         }
         RowForm::List => {}
     }
@@ -432,6 +441,7 @@ pub(super) fn row_ink_of(cx: &StyleCx<'_>, base: StyleColor, form: RowForm) -> S
                 RuleInk::Base => base,
                 RuleInk::OnSelected => on_selected,
                 RuleInk::OnAccentFill => on_fill,
+                RuleInk::Strong => cx.color(strong_ink(cx.tokens.color.text.normal)),
             },
         );
     }

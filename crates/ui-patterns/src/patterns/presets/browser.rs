@@ -22,8 +22,8 @@ use crate::bars::{Bar, BarKind};
 use crate::choice::Segmented;
 use crate::contract::{
     Bind, BodyCx, CollectionEvent, ColumnSpec, DragPayload, DragPicture, DropAt, DropKind, DropMark, DropPayload, DropPlace, DropTarget, DropZone,
-    Entry, ListDrag, MemoProps, MemoView, OpenChange, Outbox, Pattern, Props, Rename, ReorderMove, ReorderRule, RowHeight, RowPreview, SelectMode,
-    Show as _, ShowCollection as _, ShowContainer as _, Sizing, ToggleColumn, ToggleEdit, TooltipSpec, request_rename,
+    Entry, Gap, ListDrag, MemoProps, MemoView, OpenChange, Outbox, Pattern, Props, Rename, ReorderMove, ReorderRule, RowHeight, RowPreview,
+    SelectMode, Show as _, ShowCollection as _, ShowContainer as _, Sizing, ToggleColumn, ToggleEdit, TooltipSpec, request_rename,
 };
 use crate::display::Divider;
 use crate::layout_components::Stack;
@@ -1326,6 +1326,8 @@ impl<K: Clone + Eq + Hash + Send + Sync + MemoProps + 'static> PresetBrowser<'_,
         };
 
         let stack = room_height.map_or_else(|| Stack::new().fill(), |height| Stack::new().fill_width().room_height(height));
+        // Under plain titles the first one brings the room under the search field.
+        let stack = if group_heads == GroupHeads::Plain { stack.gap(Gap::None) } else { stack };
         let stack = if has_footer { stack.footer(footer_region) } else { stack };
         let shown = stack.show(ui, body);
         let (mut events, announcement) = shown.inner.unwrap_or_default();

@@ -728,3 +728,23 @@ fn a_picker_that_opens_up_takes_the_room_above_its_field() {
     let (popover, field) = popover_opening_up(0.0);
     assert!(popover.top() >= field.bottom() - 1.0, "with none, it opens below: {popover:?} {field:?}");
 }
+
+/// A picker with a browser height opens its popover at that height over a long library and scrolls the rest.
+#[trial]
+fn a_picker_with_a_browser_height_shows_more_of_a_long_library_the_higher_it_is() {
+    let popover = |height: f32| {
+        let rows =
+            PresetSource::new((), PresetFns::new(|_, _| (100..180).map(|key| pictured(PresetRow::item(key, format!("Preset {key}"), 0))).collect()));
+        let (mut value, mut state) = (Some(100), PresetState::new());
+        let mut fixture = Fixture::new(move |ui| {
+            let _ = PresetPicker::new("Swatch", Bind::bound(&mut value), &rows, Bind::bound(&mut state)).browser_height(height).show(ui);
+        });
+        fixture.room(Vec2::new(900.0, 900.0)).settle();
+        let field = fixture.by_role(Role::COMBO_BOX).first().copied().expect("the field shows");
+        fixture.click(&field);
+        fixture.idle(3);
+        fixture.by_role(Role::DIALOG).first().expect("the popover shows").rect.height()
+    };
+    let (low, high) = (popover(200.0), popover(300.0));
+    assert!((high - low - 100.0).abs() < 1.0, "the popover follows the height asked for: {low}, {high}");
+}

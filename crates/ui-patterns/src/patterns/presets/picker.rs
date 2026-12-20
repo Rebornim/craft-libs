@@ -318,6 +318,10 @@ pub struct PresetPicker<'a, K: Value + Eq + Hash + MemoProps + 'static> {
     /// The most rows the popover's browser shows before it scrolls.
     #[prop]
     max_rows: Option<u16>,
+    /// The height the popover's browser offers its presets and the controls over them, in points, in place of the
+    /// popover's own share of the window; more presets scroll.
+    #[prop(quantity = "points")]
+    browser_height: Option<f32>,
     /// How the popover's browser sets its groups apart.
     #[prop]
     group_heads: GroupHeads,
@@ -421,6 +425,7 @@ impl<'a, K: Value + Eq + Hash + MemoProps + 'static> PresetPicker<'a, K> {
             resizable: self.resizable.clone(),
             caption_place: self.caption_place,
             max_rows: self.max_rows,
+            browser_height: self.browser_height,
             group_heads: self.group_heads,
             opens_up: self.opens_up,
             reveal_current: self.reveal_current,
@@ -490,6 +495,7 @@ impl<'a, K: Value + Eq + Hash + MemoProps + 'static> PresetPicker<'a, K> {
             resizable: None,
             caption_place: None,
             max_rows: None,
+            browser_height: None,
             group_heads: GroupHeads::Titled,
             opens_up: false,
             reveal_current: true,
@@ -560,6 +566,7 @@ impl<'a, K: Value + Eq + Hash + MemoProps + 'static> PresetPicker<'a, K> {
             resizable,
             caption_place,
             max_rows,
+            browser_height,
             group_heads,
             opens_up,
             reveal_current,
@@ -735,6 +742,9 @@ impl<'a, K: Value + Eq + Hash + MemoProps + 'static> PresetPicker<'a, K> {
                 }
                 if let Some(rows) = max_rows {
                     browser = browser.max_rows(rows);
+                }
+                if let Some(height) = browser_height {
+                    browser = browser.room_height(height);
                 }
                 browser = browser.group_heads(group_heads);
                 browser.show(ui)
