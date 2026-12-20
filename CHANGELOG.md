@@ -4,6 +4,18 @@ All crates share the workspace version. See [the versioning policy](docs/version
 
 ## Unreleased
 
+### craft-ui: a quiet accent
+
+Opt-in looks for an app whose accent stays on edges and tints. Every default stays as it was.
+
+- `ActiveLook::Tint`: a button that is on lies on a tint of the accent with its glyph in the normal ink, a `Segmented`
+  strip of words shares one box, and a switch that is off rests on the control fill.
+- `IconButtonShape::Bare`: an icon button with no fill under the pointer; its faint glyph brightens instead.
+- `InlineInk::Normal`: the number on a row reads in the row's own ink.
+- `ScrollBarRest::Hidden`: no scroll bar until the pointer is over it.
+- `Overrides::text_size`: the text-size step of a scope.
+- TextureCraft's disabled text stands halfway between the text and the panel.
+
 ### craft-audio: check a WAV file from its header alone
 
 - `wav_range::probe_header(source)` reads a RIFF/WAVE header without loading sample data: the file header, chunk headers
