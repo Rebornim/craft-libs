@@ -1458,6 +1458,7 @@ fn paint_scroll_bar(ui: &Ui, env: &Env, core: &mut CxCore<'_>, frame: &RowsFrame
         crate::runtime::pointer::follows_pointer(ui.ctx(), view);
         crate::runtime::pointer::hover_point_in(ui.ctx(), view).is_some()
     };
+    eprintln!("DBGBAR rest {rest:?} bar {} docked {} rect {rect:?} clip {:?} hover {:?} range {least}..{most} at {} look {:?}", frame.bar, frame.docked, ui.clip_rect(), crate::runtime::pointer::hover_point(ui.ctx()), offset.y, look.thickness);
     if frame.bar && (rest != ScrollBarRest::Pointed || pointed()) {
         let track = bar_track(bar_view(rect, rest), look.thickness, rtl);
         let span = ScrollSpan::new(least..most + f64::from(rect.height()), offset.y..offset.y + f64::from(rect.height()));

@@ -327,6 +327,7 @@ impl BodyHooks<'_> {
     pub(super) fn paint_scroll_bars(&self, ui: &mut Ui, pass: &dyn ContainerPass<'_>, props: &ContainerProps, rtl: bool, env: &Env) {
         let tokens = &*env.tokens;
         let look = scroll_bar_look(tokens, env.get::<ScrollBarRest>());
+        eprintln!("DBGBODY view {:?} off {:?} ext {:?}", self.view, self.offset, self.last_extent);
         if let Some(at) = self.view
             && let Some(scroll) = scroll_of(props)
             && let Some(strips) = self.strips(scroll, at)
