@@ -19,6 +19,22 @@ Opt-in looks for a property sheet. Every default stays as it was.
   slider up to its caption.
 - `SliderValueRoom` gives the flush values of a panel one room, so all its sliders end at one place.
 - `ChoiceLook::{Button, Outline}`: smaller check boxes and radio buttons, filled as a button or outlined in a quiet ink.
+### craft-ui: a quiet accent
+
+Opt-in looks for an app whose accent stays on edges and tints. Every default stays as it was.
+
+- `ActiveLook::Tint`: a button that is on lies on a tint of the accent with its glyph in the normal ink, a `Segmented`
+  strip of words shares one box, and a switch that is off rests on the control fill.
+- `InlineInk::Normal`: the number on a row reads in the row's own ink.
+- `ScrollBarRest::Hidden`: no scroll bar until the pointer is over it.
+- `Overrides::text_size`: the text-size step of a scope.
+- TextureCraft's disabled text stands halfway between the text and the panel.
+
+### craft-ui: a compact passing toast
+
+- `PassingToast::Compact`, an opt-in look: a passing toast is a small card in the panel's colours, edged in its tone, with
+  its text alone, a text step larger. It leaves by its timeout. A toast with no timeout or with progress keeps its close glyph, and a decision
+  card is unchanged.
 
 ### craft-audio: check a WAV file from its header alone
 
