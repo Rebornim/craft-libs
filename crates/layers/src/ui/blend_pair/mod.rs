@@ -85,6 +85,8 @@ pub struct BlendPair {
     over_field: bool,
     /// The open mode list's options stand as high and read as large as a menu's rows.
     menu_rows: bool,
+    /// The open mode list is at least this wide, in points.
+    list_width: Option<f32>,
     /// Names the controls after `owner`, what the pair belongs to.
     #[prop(must_use, into, name = "name")]
     owner: Option<String>,
@@ -129,6 +131,7 @@ impl BlendPair {
             every_mode: false,
             over_field: false,
             menu_rows: false,
+            list_width: None,
             owner: None,
             sizes: [Vec2::ZERO; 2],
             least: [0.0; 2],
@@ -156,6 +159,13 @@ impl BlendPair {
     #[must_use]
     pub fn menu_rows(mut self) -> Self {
         self.menu_rows = true;
+        self
+    }
+
+    /// Opens the mode list at least `width` points wide, so a narrow field's list keeps room beside its names.
+    #[must_use]
+    pub fn list_width(mut self, width: f32) -> Self {
+        self.list_width = Some(width);
         self
     }
 
@@ -189,6 +199,10 @@ impl BlendPair {
         let select = if self.every_mode { select.lists_every_option() } else { select };
         let select = if self.over_field { select.list_over_field() } else { select };
         let select = if self.menu_rows { select.menu_rows() } else { select };
+        let select = match self.list_width {
+            Some(width) => select.list_width(width),
+            None => select,
+        };
         if self.off { select.tooltip(tip.disabled_text(reason.clone())).description(reason.as_str()) } else { select.tooltip(tip) }
     }
 

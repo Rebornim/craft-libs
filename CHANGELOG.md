@@ -325,12 +325,16 @@ All crates share the workspace version. See [the versioning policy](docs/version
   `ChosenOption::Tint` no longer keeps a mark column, and an `ItalicCaption` heading reads in its options' size. The
   defaults are unchanged.
 - `menu::MenuRowLook::Plate` rounds the menu highlight, sets headings over the icons and greys unavailable rows in the
-  muted ink; `menu::MenuGutters::Start` keeps the start slot in every menu. Both are opt-in.
+  muted ink, or at half strength in a `PopupLook::Card`; `menu::MenuGutters::Start` keeps the start slot in every menu. Both are opt-in.
 - `menu::MenuRows` sets how high and how large menu rows read, at the root or around one menu; the default is
   unchanged. `Select::menu_rows` gives one select's open list the menus' larger rows.
 - `Select::list_over_field` (and `craft-layers`' `BlendPair::list_over_field`) lets a list too tall for either side of
   its field slide over it.
-- `ChosenOption::Tint` marks the chosen option with a quiet accent tint and its check mark, without an outline.
+- `ChosenOption::Tint` marks the chosen option with a quiet accent tint in a hairline; that option and the one under the
+  pointer read in the strongest ink.
+- `PresetPicker::browser_height` sets how high a picker's popover shows its presets. `ScrollBarRest::Pointed` draws a
+  collection's bar at the popup's edge only while the pointer is over the rows. `BlendPair::list_width` sets the least
+  width of the open mode list.
 - `SelectLook::PlainText` and `SelectLook::Button`: a value in a list row as plain text, and a filled button with a
   triangle. `ActiveLook::Tab` with `Menu::tab_of` joins a
   panel button to its open menu as a tab.

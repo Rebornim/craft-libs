@@ -506,6 +506,8 @@ pub struct TileStyle {
     sheet: StyleColor,
     /// The edge of those sheets: the frame a picture has.
     sheet_edge: StyleColor,
+    /// The corners of the well under a plain tile's picture.
+    well_radius: CornerRadius,
     pill_radius: CornerRadius,
     plate_radius: CornerRadius,
     sizes: Sizes,
@@ -1231,7 +1233,11 @@ impl Component for Tile<'_> {
         } else {
             Stateful::new(0.0).on(States::new(thin, thin, thin, thin)).when(Flags::CURRENT, thin)
         };
-        let radius = if key.ruled_row { CornerRadius::ZERO } else { UiTokens::corner(tokens.shape.radius.control) };
+        let radius = match () {
+            _ if key.ruled_row => CornerRadius::ZERO,
+            _ if picked_whole => UiTokens::corner((tokens.shape.radius.window - 1.0).max(0.0)),
+            _ => UiTokens::corner(tokens.shape.radius.control),
+        };
         let outline = if whole { Some(TileOutline::Whole) } else { picked_whole.then_some(TileOutline::Picked) };
         let surface = outlined(cx, SurfaceLook::new(fill).radius(radius), outline);
         let surface = if key.card && !page_card { surface.kind(SurfaceKind::Raised) } else { surface };
@@ -1257,6 +1263,14 @@ impl Component for Tile<'_> {
             name: match (key.card, key.caption_type) {
                 (true, _) => TextLook::new(key.card_text.name_role(), ink(c(text.normal))),
                 (false, CaptionType::Body) => TextLook::new(CaptionType::Body.role(), ink(c(text.normal))),
+                // A tile picked as a whole lights its name with its fill.
+                (false, _) if picked_whole => {
+                    let (rest, lit) = (c(text.muted), c(text.normal));
+                    TextLook::new(
+                        CaptionType::Small.role(),
+                        Stateful::new(rest).off(States::new(rest, lit, lit, rest)).on(States::new(lit, lit, lit, lit)).when(Flags::CURRENT, lit),
+                    )
+                }
                 (false, _) => TextLook::new(CaptionType::Small.role(), ink(c(text.muted))),
             },
             // An offline name reads in the bad tone's text for a neutral surface, and keeps it on a selected tile whose
@@ -1301,6 +1315,7 @@ impl Component for Tile<'_> {
             sheet: c(colors.surface.raised),
             sheet_edge: c(colors.line.frame),
             pill_radius: UiTokens::corner(tokens.shape.radius.pill),
+            well_radius: if sizes.whole_pick { UiTokens::corner(tokens.shape.radius.control) } else { CornerRadius::ZERO },
             plate_radius: UiTokens::corner(tokens.shape.radius.sm),
             sizes,
         }
@@ -1562,7 +1577,7 @@ impl Component for Tile<'_> {
                 } else if style.sizes.card {
                     ui.draw().surface(picture, SurfaceKind::Sunken, Corners::All);
                 } else if !self.plateless {
-                    ui.draw().fill(&PaintShape::Rect(picture, style.well_corners()), placeholder);
+                    ui.draw().fill(&PaintShape::Rect(picture, style.well_radius), placeholder);
                 }
             }
         }
@@ -1648,13 +1663,6 @@ impl Component for Tile<'_> {
 
     fn finish(self, cx: Cx<'_, Self>) -> TileOutput {
         TileOutput { response: cx.response.clone(), event: self.event, caption: self.caption_rect }
-    }
-}
-
-impl TileStyle {
-    /// The corners of the well under a plain tile's picture: those of the tile picked as a whole, else square.
-    fn well_corners(&self) -> CornerRadius {
-        if self.sizes.whole_pick { self.surface.radius } else { CornerRadius::ZERO }
     }
 }
 

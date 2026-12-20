@@ -6,7 +6,7 @@ use crate::contract::{
     Role, Styled as _,
 };
 use crate::display::Kbd;
-use crate::list::RowStyleCx as _;
+use crate::list::{RowStyleCx as _, strong_ink};
 use crate::primitives::{IconSource, IconSpec, PaintShape, StrokeWidth, TextRun, WellFill, glyph};
 use crate::runtime::access::PopupKind;
 use crate::runtime::commands::{CommandRef, FireSource, ResolvedCommand};
@@ -15,7 +15,7 @@ use crate::runtime::frame;
 use crate::style::{ComponentStyle, Flags, IconLook, PopupLook, StyleColor, StyleCx, SurfaceLook, TextLook, TypeRole, UiTokens};
 use craft_behavior::{ColumnKey, Flow, IconId, Insets, Metrics, NavMove, PartKey, Proposal, Sense};
 use craft_keymap::mnemonic;
-use craft_theme::{Contrast, MenuTint, Rgba, States};
+use craft_theme::{Contrast, MenuTint, Rgba, Stateful, States};
 use egui::{Context, CornerRadius, Id, Rect, Response, Vec2, pos2};
 use std::borrow::Cow;
 
@@ -227,6 +227,9 @@ pub struct MenuItemStyle {
     arrow_bleed: f32,
 }
 
+/// How much of its ink an unavailable row of a card ([`PopupLook::Card`]) keeps.
+const CARD_UNAVAILABLE: f32 = 0.5;
+
 /// How far a submenu's arrow reaches past its slot on every side in a card ([`PopupLook::Card`]), in points: the larger
 /// arrow stands half of it further out.
 const CARD_ARROW_BLEED: f32 = 1.75;
@@ -390,7 +393,8 @@ pub enum MenuRowLook {
     /// A square band, with headings in line with the labels and unavailable rows in the disabled ink.
     #[default]
     Band,
-    /// A rounded plate, which stands apart from its neighbours in [`MenuRows::Large`] rows, with headings at the row's start, over the icons, and unavailable rows in the muted ink.
+    /// A rounded plate, which stands apart from its neighbours in [`MenuRows::Large`] rows, with headings at the row's start, over the icons. Unavailable rows read
+    /// in the muted ink, and in a card ([`PopupLook::Card`]) at half the strength of their own.
     /// TextureCraft's.
     Plate,
 }
@@ -826,9 +830,17 @@ impl Component for MenuItem<'_> {
         let greyed = tint.map_or(disabled, |tint| {
             craft_theme::ensure_contrast(craft_theme::over(disabled, tint.fill), tint.fill, if cx.contrast() == Contrast::High { 4.5 } else { 3.0 })
         });
+        // A card's rows keep half their own ink while unavailable, the shortcut too, and their label lights under the pointer.
+        let card = plate && cx.env::<PopupLook>() == PopupLook::Card && cx.contrast() != Contrast::High;
         let ink = |base: Rgba| {
-            cx.command_row_ink(base)
-                .off(States::new(c(base), c(base), c(base), c(greyed)))
+            let (greyed, disabled) =
+                if card && tint.is_none() { (base.faded(CARD_UNAVAILABLE), base.faded(CARD_UNAVAILABLE)) } else { (greyed, disabled) };
+            let ink = if card && tint.is_none() && base == text.normal {
+                Stateful::new(c(base)).when(Flags::LEAD, c(strong_ink(base)))
+            } else {
+                cx.command_row_ink(base)
+            };
+            ink.off(States::new(c(base), c(base), c(base), c(greyed)))
                 .on(States::new(c(base), c(base), c(base), c(disabled)))
                 .when(Flags::SELECTED, c(chosen_ink))
         };

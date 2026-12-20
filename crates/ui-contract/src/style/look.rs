@@ -602,6 +602,9 @@ pub enum ScrollBarRest {
     Thin,
     /// The thumb at the bar's whole thickness on a tinted track in every state: FilmCraft's.
     Solid,
+    /// A collection's thin thumb at the popup's edge, past the rows' end, and only while the pointer is over the rows:
+    /// TextureCraft's resource pickers.
+    Pointed,
 }
 
 /// How thick an app's docked scroll bars ([`ScrollBarKind::Docked`](super::ScrollBarKind)) are. An app sets it once at
