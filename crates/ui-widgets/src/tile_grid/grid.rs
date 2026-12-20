@@ -242,6 +242,9 @@ struct GridSizes {
 /// Around the tiles of a grid that picks them as a whole, in points: the popup's padding keeps them off its edge.
 const WHOLE_INSET: f32 = 1.0;
 
+/// Between the tiles of a row in a grid that picks them as a whole, in points: four columns fill a picker.
+const WHOLE_GAP: f32 = 5.0 / 3.0;
+
 impl GridSizes {
     fn of<K: Clone + Eq + Hash + Send + Sync + 'static>(cx: &StyleCx<'_>, grid: &TileGrid<'_, K>) -> GridSizes {
         let card = grid.card;
@@ -253,8 +256,8 @@ impl GridSizes {
         // Tiles picked as a whole stand closer, the titles over them set by their own lines.
         let spacing = if !card && cx.env::<TilePick>() == TilePick::Tile {
             let (gap, typography) = (&cx.tokens.space.gap, &cx.tokens.typography);
-            let mut close = ArrangeSpacing::new(gap.tight, WHOLE_INSET, grid.items.row_height.of(cx));
-            close.row_air = gap.inline - gap.tight;
+            let mut close = ArrangeSpacing::new(WHOLE_GAP, WHOLE_INSET, grid.items.row_height.of(cx));
+            close.row_air = gap.inline - WHOLE_GAP;
             if grid.group_heads == GroupHeads::Plain {
                 close.group_header = typography.get(TypeRole::BodyStrong).line_height + gap.item;
                 close.nested_header = Some(typography.get(TypeRole::Caption).line_height + gap.inline);
