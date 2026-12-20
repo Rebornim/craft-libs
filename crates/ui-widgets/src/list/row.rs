@@ -515,6 +515,9 @@ pub struct ListRow<'a> {
     /// The row is a group's title in the caption role (`caption_head`): no disclosure and no focus stop.
     #[style_key]
     pub(super) caption_head: bool,
+    /// An option of a list that reads as a menu's commands (`snug`): its label close to the edge of its fill, no hairline.
+    #[style_key]
+    pub(super) snug: bool,
     /// The pointer lights nothing on the row: a plain title of a tile grid, which has nothing to press.
     #[style_key]
     pub(super) still: bool,
@@ -757,6 +760,11 @@ impl<'a> ListRow<'a> {
     }
 
     /// A row the pointer lights nothing on.
+    pub(crate) fn snug(mut self, snug: bool) -> Self {
+        self.snug = snug;
+        self
+    }
+
     pub(crate) fn still(mut self) -> Self {
         self.still = true;
         self
@@ -810,6 +818,7 @@ impl<'a> ListRow<'a> {
             grip: false,
             rule_head: false,
             caption_head: false,
+            snug: false,
             still: false,
             label_spans: Vec::new(),
             highlight: false,

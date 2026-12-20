@@ -234,6 +234,10 @@ pub struct Select<'a, T: Value + 'static> {
     /// do: a list that opens from a view's or a window's own button and reads as its menu.
     #[prop(flag)]
     menu_rows: bool,
+    /// Under [`menu_rows`](Select::menu_rows) and [`ChosenOption::Tint`](crate::list::ChosenOption::Tint) the labels start
+    /// close to the edge of their fills, which have no hairline: a list that reads as a menu's commands.
+    #[prop(flag)]
+    snug_rows: bool,
     /// A list taller than the room above and below its field slides over the field in place of shrinking to the larger
     /// side: with [`lists_every_option`](Select::lists_every_option) a long list uses the window's whole height.
     #[prop(flag)]
@@ -349,6 +353,7 @@ impl<'a, T: Value + 'static> Select<'a, T> {
             search_kept: None,
             lists_every_option: false,
             menu_rows: false,
+            snug_rows: false,
             list_over_field: false,
             list_width: None,
             placeholder: None,
@@ -774,7 +779,8 @@ impl<T: Value + 'static> Component for Select<'_, T> {
                 });
             }
             let rows = EntryRows::new(entries, &labels, cx.env.get::<crate::list::ChosenOption>(), cx.env.get::<super::PickListHeading>())
-                .large(self.menu_rows);
+                .large(self.menu_rows)
+                .snug(self.snug_rows);
             // A query that matches none of the searched options says so above the kept ones.
             let matcher = craft_i18n::matcher::Matcher::new(&folder, query.trim());
             let none_match = !matcher.is_empty()

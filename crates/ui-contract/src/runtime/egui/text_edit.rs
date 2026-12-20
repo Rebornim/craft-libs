@@ -104,6 +104,9 @@ pub(crate) struct Shown {
     pub content: f32,
 }
 
+/// How strong the hint of a picker's search field stands in the text ink, out of 255.
+const PICKER_HINT: u8 = 153;
+
 /// Runs the widget at `edit.rect`, under `env`, the env of the `Ui` the caller shows the field in.
 pub(crate) fn show(ui: &mut Ui, env: &crate::runtime::env::Env, edit: Edit<'_>) -> Shown {
     let Edit {
@@ -278,7 +281,9 @@ pub(crate) fn show(ui: &mut Ui, env: &crate::runtime::env::Env, edit: Edit<'_>) 
         super::style::set_text_edit_unfloored(ui);
         // The text shows only inside the text part, however wide the line is.
         if galley.is_none() {
-            ui.set_clip_rect(rect.intersect(ui.clip_rect()));
+            // The caret stands across the edge of the first letter, so a focused line leaves room for its outer half.
+            let caret = if had_focus && !multiline { super::style::caret_width(ui.ctx()) / 2.0 } else { 0.0 };
+            ui.set_clip_rect(rect.expand2(egui::vec2(caret, 0.0)).intersect(ui.clip_rect()));
         }
         if !enabled && !focusable {
             super::style::disable_without_fade(ui);
@@ -290,6 +295,11 @@ pub(crate) fn show(ui: &mut Ui, env: &crate::runtime::env::Env, edit: Edit<'_>) 
             (false, _) => text_colors.disabled,
             (true, true) => text_colors.muted,
             (true, false) => text_colors.faint,
+        };
+        // A picker's search field keeps its hint well under the names below it.
+        let hint_color = match env.get::<crate::style::PopupLook>() {
+            crate::style::PopupLook::Picker if enabled => text_colors.normal.with_alpha(PICKER_HINT),
+            _ => hint_color,
         };
         super::style::set_hint_color(ui, crate::style::rgba_color(hint_color));
         super::style::set_text_cursor(ui, caret_visible);

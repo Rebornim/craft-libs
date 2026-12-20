@@ -335,6 +335,9 @@ All crates share the workspace version. See [the versioning policy](docs/version
 - `PresetPicker::browser_height` sets how high a picker's popover shows its presets. `ScrollBarRest::Pointed` draws a
   collection's bar at the popup's edge only while the pointer is over the rows. `BlendPair::list_width` sets the least
   width of the open mode list.
+- `Select::snug_rows` (and `BlendPair::snug_rows`) starts the labels of a tinted list with menu rows close to the edge
+  of their fills, with no hairline.
+- The caret before a focused line's first letter shows its whole width; the text part cut off its outer half.
 - `ButtonFrame::Outlined` draws a push button as a box with the control's corners and a light edge.
 - `SelectLook::PlainText` and `SelectLook::Button`: a value in a list row as plain text, and a filled button with a
   larger triangle in the text's ink. `ActiveLook::Tab` with `Menu::tab_of` joins a

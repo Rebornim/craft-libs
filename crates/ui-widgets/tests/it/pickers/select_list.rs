@@ -278,6 +278,32 @@ fn a_tinted_chosen_option_has_a_fill_and_an_edge_of_its_own() {
     assert!(!outlined.is_empty() && outlined != edges, "the tint's edge is not the accent outline: {outlined:?} against {edges:?}");
 }
 
+/// `Select::snug_rows` starts the labels of a tinted list nearer the edge of their fills than its other lists do.
+#[trial]
+fn snug_rows_start_their_labels_nearer_the_edge() {
+    fn gap(story: fn(&mut Ui, &mut StoryData) -> StoryOutput) -> f32 {
+        let mut fixture = Fixture::story(&Story::new("select_rows", story));
+        fixture.root_value(craft_ui::list::ChosenOption::Tint);
+        fixture.settle();
+        fixture.key(Key::Tab, Modifiers::NONE);
+        fixture.key(Key::ArrowDown, Modifiers::ALT);
+        fixture.settle();
+        let row = fixture.by_role(Role::LIST_BOX_OPTION).first().expect("an option").rect;
+        let shapes = fixture.frame_shapes();
+        let label = shapes.iter().find_map(|shape| match shape {
+            egui::Shape::Text(run) if row.contains(run.visual_bounding_rect().center()) => Some(run.pos.x),
+            _ => None,
+        });
+        label.expect("the option's label") - row.left()
+    }
+    let plain =
+        gap(|ui, data| Select::new("Mode", data.bind("chosen", 1u8), &[Entry::new(1u8, "One"), Entry::new(2, "Two")]).menu_rows().show(ui).into());
+    let snug = gap(|ui, data| {
+        Select::new("Mode", data.bind("chosen", 1u8), &[Entry::new(1u8, "One"), Entry::new(2, "Two")]).menu_rows().snug_rows().show(ui).into()
+    });
+    assert!(snug < plain, "{snug} against {plain}");
+}
+
 /// By default a group's heading in the open list is a list heading row, in no caption role.
 #[trial]
 fn a_heading_in_the_open_list_is_a_heading_row_by_default() {

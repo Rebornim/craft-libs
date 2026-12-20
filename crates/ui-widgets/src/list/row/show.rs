@@ -104,7 +104,8 @@ impl Component for ListRow<'_> {
             if cx.env::<ChosenOption>() == ChosenOption::Tint && cx.contrast() != Contrast::High {
                 // The tint stands in a quiet hairline, with the corner of the menus' plates.
                 let edge = Stateful::new(c(clear)).when(Flags::SELECTED, c(colors.line.control_edge)).when(Flags::LEAD, c(colors.line.control_edge));
-                surface = surface.border(edge, tokens.stroke.thin).radius(UiTokens::corner((tokens.shape.radius.window - 1.0).max(0.0)));
+                let width = if key.snug { 0.0 } else { tokens.stroke.thin };
+                surface = surface.border(edge, width).radius(UiTokens::corner((tokens.shape.radius.window - 1.0).max(0.0)));
             }
         }
         let ink = |base: Rgba| row_ink_of(cx, c(base), form);
@@ -128,7 +129,7 @@ impl Component for ListRow<'_> {
         }
         // Tinted options in menu rows keep a push button's room beside their label.
         if form == RowForm::Option && key.rows == RowHeight::Menu && cx.env::<ChosenOption>() == ChosenOption::Tint && !key.caption_head {
-            sizes.pad = tokens.space.pad.regular;
+            sizes.pad = if key.snug { tokens.space.gap.tight } else { tokens.space.pad.regular };
         }
         // A plain title stands just inside the tiles it heads.
         if key.still {

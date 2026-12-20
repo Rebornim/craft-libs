@@ -47,16 +47,24 @@ pub(super) struct EntryRows<'e, 'l, T> {
     heading: PickListHeading,
     /// The options read in the large body type.
     large: bool,
+    /// The options' labels stand close to the edge of their fills.
+    snug: bool,
 }
 
 impl<'e, 'l, T> EntryRows<'e, 'l, T> {
     pub(super) fn new(entries: &'e [Entry<T>], labels: &'l [Label], chosen: ChosenOption, heading: PickListHeading) -> Self {
-        EntryRows { entries, labels, marked: chosen.marks(), heading, large: false }
+        EntryRows { entries, labels, marked: chosen.marks(), heading, large: false, snug: false }
     }
 
     /// The rows with their options in the large body type when `large`.
     pub(super) fn large(mut self, large: bool) -> Self {
         self.large = large;
+        self
+    }
+
+    /// The rows with their labels close to the edge of their fills when `snug`.
+    pub(super) fn snug(mut self, snug: bool) -> Self {
+        self.snug = snug;
         self
     }
 
@@ -87,7 +95,7 @@ impl<'e, 'l, T> EntryRows<'e, 'l, T> {
         let Some(value) = entry.value() else {
             return if entry.is_heading() { self.heading_row(at) } else { ListRow::separator() };
         };
-        let row = ListRow::new(self.labels[at].clone()).option().enabled(entry.is_enabled());
+        let row = ListRow::new(self.labels[at].clone()).option().snug(self.snug).enabled(entry.is_enabled());
         let row = if self.marked { row.check(chosen == Some(at)) } else { row };
         let row = if self.large { row.role(TypeRole::BodyLarge) } else { row };
         // The collection's member node puts the picker's key before the entry key.
