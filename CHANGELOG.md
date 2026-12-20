@@ -345,6 +345,9 @@ All crates share the workspace version. See [the versioning policy](docs/version
 - `SelectLook::PlainText` and `SelectLook::Button`: a value in a list row as plain text, and a filled button with a
   larger triangle in the text's ink. `ActiveLook::Tab` (and the roomier `ActiveLook::WideTab`) with `Menu::tab_of` joins a
   panel button to its open menu as a tab.
+- `PopupLook::Joined` draws a `Select`'s field and its open list as one light-edged box with lower rows and a chevron that
+  turns up; `ChosenOption::Sunken` marks the chosen option with the app's background. `StyleCx::outlined` is the box, which
+  `ButtonFrame::Outlined` shares. Opt-in, at the root or around some selects.
 - `GroupHeads::Plain` titles the groups of a grid without a disclosure. `PresetPicker::group_heads` and `opens_up`
   pass it on and open the popover above its field.
 

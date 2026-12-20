@@ -15,6 +15,7 @@ use craft_ui::runtime::env::with_env;
 use craft_ui::testing::focus::key_release;
 use craft_ui::testing::input::{key_press, text};
 use craft_ui::testing::{Fixture, Story, StoryData, StoryOutput, trial};
+use egui::epaint::RectShape;
 use egui::{Event, Key, Modifiers, Ui, Vec2};
 use std::cell::Cell;
 use std::rc::Rc;
@@ -277,6 +278,54 @@ fn a_tinted_chosen_option_has_a_fill_and_an_edge_of_its_own() {
     let (tinted, outlined) = chosen_row_paint(craft_ui::list::ChosenOption::Tint);
     assert!(!tinted.is_empty() && tinted != fills, "the tint is a fill of its own: {tinted:?} against {fills:?}");
     assert!(!outlined.is_empty() && outlined != edges, "the tint's edge is not the accent outline: {outlined:?} against {edges:?}");
+}
+
+/// The select's field, the surface of its open list and the first row's height, with `joined` the looks of a list joined
+/// to its field at the root.
+fn field_and_list(joined: bool) -> (RectShape, RectShape, f32) {
+    let mut fixture = Fixture::story(&Story::new("select_list", select));
+    if joined {
+        fixture.root_value(craft_ui::style::PopupLook::Joined);
+        fixture.root_value(craft_ui::list::ChosenOption::Sunken);
+    }
+    fixture.settle();
+    let field = *fixture.by_role(Role::COMBO_BOX).first().expect("the select");
+    fixture.click(&field).settle();
+    let list = fixture.by_role(Role::LIST_BOX).first().expect("the list is open").rect;
+    let row = fixture.by_role(Role::LIST_BOX_OPTION).first().expect("an option").rect.height();
+    let shapes = fixture.frame_shapes();
+    let around = |inner: egui::Rect| {
+        let edged = shapes.iter().filter_map(|shape| match shape {
+            egui::Shape::Rect(rect) if rect.stroke.width > 0.0 && rect.stroke.color.a() > 0 => Some(rect),
+            _ => None,
+        });
+        let holding = edged.filter(|rect| rect.rect.expand(1.0).contains_rect(inner));
+        holding.min_by(|a, b| a.rect.area().total_cmp(&b.rect.area())).cloned()
+    };
+    (around(field.rect).expect("the field's box"), around(list).expect("the list's box"), row)
+}
+
+/// Under `PopupLook::Joined` an open list and its field are two boxes of one look that touch, and the options are lower
+/// than another list's.
+#[trial]
+fn a_joined_list_stands_under_its_field_in_the_same_box() {
+    let (field, list, row) = field_and_list(true);
+    let (other_field, other_list, other_row) = field_and_list(false);
+    assert_eq!(field.stroke.color, list.stroke.color, "one edge");
+    assert_eq!(field.corner_radius, list.corner_radius, "one corner");
+    assert!((list.rect.top() - field.rect.bottom()).abs() < 1.0, "{:?} under {:?}", list.rect, field.rect);
+    assert!((list.rect.width() - field.rect.width()).abs() < 1.0, "{:?} as wide as {:?}", list.rect, field.rect);
+    assert_ne!(other_field.stroke.color, other_list.stroke.color, "by default the open field has an edge of its own");
+    assert!(row < other_row, "{row} against {other_row}");
+}
+
+/// A `ChosenOption::Sunken` row is marked by a fill alone, another than the tint's.
+#[trial]
+fn a_sunken_chosen_option_has_a_fill_and_no_edge() {
+    let (fills, edges) = chosen_row_paint(craft_ui::list::ChosenOption::Sunken);
+    let (tinted, _) = chosen_row_paint(craft_ui::list::ChosenOption::Tint);
+    assert!(!fills.is_empty() && fills != tinted, "{fills:?} against {tinted:?}");
+    assert!(edges.is_empty(), "{edges:?}");
 }
 
 /// `Select::snug_rows` starts the labels of a tinted list nearer the edge of their fills than its other lists do.
