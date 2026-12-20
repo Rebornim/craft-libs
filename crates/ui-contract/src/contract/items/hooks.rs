@@ -1452,7 +1452,13 @@ fn paint_scroll_bar(ui: &Ui, env: &Env, core: &mut CxCore<'_>, frame: &RowsFrame
         ui.painter().extend(ScrollBar::shapes(&look, track, Axis::X, rtl, &span, &state));
     }
     let rest = env.get::<ScrollBarRest>();
-    if frame.bar && (rest != ScrollBarRest::Pointed || ui.rect_contains_pointer(bar_view(rect, rest))) {
+    let pointed = || {
+        // Marked even while the pointer is away, so that rows kept from an earlier run show the bar as it comes.
+        let view = bar_view(rect, rest);
+        crate::runtime::pointer::follows_pointer(ui.ctx(), view);
+        crate::runtime::pointer::hover_point_in(ui.ctx(), view).is_some()
+    };
+    if frame.bar && (rest != ScrollBarRest::Pointed || pointed()) {
         let track = bar_track(bar_view(rect, rest), look.thickness, rtl);
         let span = ScrollSpan::new(least..most + f64::from(rect.height()), offset.y..offset.y + f64::from(rect.height()));
         let state = core.scroll_bar_state(SCROLL);
