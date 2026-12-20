@@ -105,8 +105,8 @@ impl Component for ListRow<'_> {
             let gap = if key.rows == RowHeight::Menu { tokens.space.gap.tight } else { 0.0 };
             surface = surface.border(edge, tokens.stroke.thin).inset_y(gap);
             if cx.env::<ChosenOption>() == ChosenOption::Tint && cx.contrast() != Contrast::High {
-                // The tint stands in a quiet hairline, with the corner of the menus' plates.
-                let edge = Stateful::new(c(clear)).when(Flags::SELECTED, c(colors.line.control_edge)).when(Flags::LEAD, c(colors.line.control_edge));
+                // The tint stands in a hairline of the controls' fill, with the corner of the menus' plates.
+                let edge = Stateful::new(c(clear)).when(Flags::SELECTED, c(colors.surface.control)).when(Flags::LEAD, c(colors.line.control_edge));
                 let width = if key.snug { 0.0 } else { tokens.stroke.thin };
                 surface = surface.border(edge, width).radius(UiTokens::corner((tokens.shape.radius.window - 1.0).max(0.0)));
             }
