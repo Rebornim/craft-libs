@@ -39,6 +39,8 @@ pub enum ArrowForm {
     Dropdown,
     /// The large filled triangle of a button that shows a value and opens its list, in the button's own ink.
     Button,
+    /// The stroked chevron of a field joined to its list, in the field's own ink: up while the list is open.
+    Joined,
 }
 
 /// Which arrow a field or a picker shows after its text ([`DisclosureGlyph::dropdown_of`]). An app sets it once at its
@@ -64,7 +66,7 @@ pub enum DropdownArrow {
 #[derive(Clone, Copy, Debug, PartialEq, crate::contract::MemoProps)]
 #[non_exhaustive]
 pub struct DisclosureGlyph {
-    /// The turn, 0 closed to 1 open.
+    /// The turn, 0 closed to 1 open; a joined field's arrow turns to -1, up.
     pub open: f32,
     /// Which arrow it is.
     pub form: ArrowForm,
@@ -83,6 +85,9 @@ const DROPDOWN_STRONG: DisclosureGlyph = DisclosureGlyph { form: ArrowForm::Butt
 /// The arrow of a button that opens a menu.
 const MENU_BUTTON: DisclosureGlyph =
     DisclosureGlyph { open: 1.0, form: ArrowForm::Dropdown, stroke: StrokeWidth::Medium, turn: DisclosureTurn::Down };
+/// The arrow of a field joined to its list, closed and, turned the other way, open.
+const JOINED: DisclosureGlyph = DisclosureGlyph { form: ArrowForm::Joined, ..DisclosureGlyph::dropdown_form() };
+const JOINED_OPEN: DisclosureGlyph = DisclosureGlyph { open: -1.0, ..JOINED };
 /// The submenu arrow.
 const SUBMENU: DisclosureGlyph = DisclosureGlyph { open: 0.0, form: ArrowForm::Submenu, stroke: StrokeWidth::Thin, turn: DisclosureTurn::Down };
 
@@ -114,7 +119,7 @@ impl DisclosureGlyph {
 
     /// Whether the arrow is a filled shape rather than a stroked chevron.
     const fn filled(&self) -> bool {
-        !matches!(self.form, ArrowForm::Dropdown)
+        !matches!(self.form, ArrowForm::Dropdown | ArrowForm::Joined)
     }
 
     /// The icon of the arrow after the text of a picker's face or a field with a list: the chevron. A component reads
@@ -131,6 +136,11 @@ impl DisclosureGlyph {
             DropdownArrow::Triangle => crate::primitives::IconSpec::glyph(&DROPDOWN_TRIANGLE),
             DropdownArrow::Strong => crate::primitives::IconSpec::glyph(&DROPDOWN_STRONG),
         }
+    }
+
+    /// The icon of the arrow of a field joined to its list: the chevron down, or up while the list is `open`.
+    pub(crate) fn joined(open: bool) -> crate::primitives::IconSpec<'static> {
+        crate::primitives::IconSpec::glyph(if open { &JOINED_OPEN } else { &JOINED })
     }
 
     /// The icon of the arrow after the text of a button that opens a menu: the dropdown arrow in the firmer line.
@@ -164,7 +174,7 @@ impl DisclosureGlyph {
             let (base, depth) = match self.form {
                 ArrowForm::Submenu => (ARROW_BASE, ARROW_DEPTH),
                 ArrowForm::Button => (BUTTON_BASE, BUTTON_DEPTH),
-                ArrowForm::Disclosure | ArrowForm::Dropdown => (TRIANGLE_BASE, TRIANGLE_DEPTH),
+                ArrowForm::Disclosure | ArrowForm::Dropdown | ArrowForm::Joined => (TRIANGLE_BASE, TRIANGLE_DEPTH),
             };
             let (half, depth) = (side * base / 2.0, side * depth / 2.0);
             [Vec2::new(-depth, -half), Vec2::new(depth, 0.0), Vec2::new(-depth, half)]
@@ -193,7 +203,7 @@ impl DisclosureGlyph {
     /// disabled control, a selected row, text on a fill) keeps its colour. The submenu arrow and a filled button's read in
     /// the text colour beside them.
     fn tone(&self, tokens: &UiTokens, ink: Color32) -> Color32 {
-        let quiet = !matches!(self.form, ArrowForm::Submenu | ArrowForm::Button);
+        let quiet = !matches!(self.form, ArrowForm::Submenu | ArrowForm::Button | ArrowForm::Joined);
         if quiet && ink == ink_color(tokens, crate::style::Ink::OnPanel) { rgba_color(tokens.color.text.muted) } else { ink }
     }
 }
