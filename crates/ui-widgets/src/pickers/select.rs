@@ -239,7 +239,8 @@ pub struct Select<'a, T: Value + 'static> {
     #[prop(flag)]
     snug_rows: bool,
     /// A list taller than the room above and below its field slides over the field in place of shrinking to the larger
-    /// side: with [`lists_every_option`](Select::lists_every_option) a long list uses the window's whole height.
+    /// side: with [`lists_every_option`](Select::lists_every_option) a long list uses the window's whole height,
+    /// the app's title and status bars included.
     #[prop(flag)]
     list_over_field: bool,
     /// The open list is at least this wide, in points, within the screen; the field's width without it.
