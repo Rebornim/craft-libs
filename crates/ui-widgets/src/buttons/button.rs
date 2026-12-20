@@ -37,6 +37,8 @@ const SIDE_MENU_DISABLED_ALPHA: u8 = 110;
 
 /// How far the edge of an outlined button (`ButtonFrame::Outlined`) goes from the theme's line to its text.
 const OUTLINED_EDGE_INK: f32 = 0.5;
+/// How much of the app's background an outlined button lays over the surface it stands on.
+const OUTLINED_FILL: f32 = 0.5;
 /// The room beside an outlined button's label, in points.
 const OUTLINED_SIDE: f32 = 11.0;
 
@@ -526,7 +528,7 @@ impl Component for Button<'_> {
             let (colors, ink) = (&cx.tokens.color, cx.ink(Ink::OnPanel));
             let edge = |line: Rgba| cx.color(line).mix(cx.color(colors.text.normal), OUTLINED_EDGE_INK);
             let (rest, hover, off) = (edge(colors.line.control_edge), edge(colors.line.button_edge), cx.color(colors.line.divider));
-            let (fill, lit) = (cx.color(colors.surface.page), cx.color(colors.line.divider));
+            let (fill, lit) = (cx.color(colors.surface.background.faded(OUTLINED_FILL)), cx.color(colors.state.hover));
             style.surface = SurfaceLook::new(Stateful::new(fill).off(States::new(fill, lit, lit, fill)))
                 .radius(UiTokens::corner(cx.tokens.shape.radius.control))
                 .border(Stateful::new(rest).off(States::new(rest, hover, hover, off)), cx.tokens.stroke.thin)
