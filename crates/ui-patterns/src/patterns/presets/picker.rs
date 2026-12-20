@@ -20,7 +20,7 @@ use super::words::PresetWords;
 use crate::buttons::IconButton;
 use crate::contract::overlay::{Anchor, Place};
 use crate::contract::{
-    Access, Bind, BindMut, BodyCx, Common, Component, Cx, Edit as _, EditResponse, Focus as _, MeasureCx, MemoProps, Outcome, PaintUi, PartsCx,
+    Access, Bind, BindMut, BodyCx, Common, Component, Cx, Edit as _, EditResponse, Focus as _, Gap, MeasureCx, MemoProps, Outcome, PaintUi, PartsCx,
     Pointer as _, Props as _, Remember as _, Role, SaveKey, Show as _, ShowContainer as _, Tooltip, WordSetCx as _,
 };
 use crate::layout_components::Stack;
@@ -33,7 +33,7 @@ use crate::runtime::env::{Env, EnvView, Label};
 use crate::runtime::focus::Initial;
 use crate::runtime::memory::StageAccess;
 use crate::runtime::overlay::CloseReason;
-use crate::style::{ComponentStyle, FocusLook, StyleCx, SurfaceLook, UiTokens};
+use crate::style::{ComponentStyle, FocusLook, PopupLook, StyleCx, SurfaceLook, UiTokens};
 use crate::tile_grid::{CaptionPlace, GroupHeads, TileZoom};
 use craft_behavior::overlay::{Align, MinWidth, Side};
 use craft_behavior::{
@@ -770,8 +770,14 @@ impl<'a, K: Value + Eq + Hash + MemoProps + 'static> PresetPicker<'a, K> {
                 None => popover,
             };
             let popup = popover.show(ui, |ui, body| {
-                let out: Option<PresetOutput<K>> = Stack::new()
-                    .fill()
+                let body_stack = Stack::new().fill();
+                // Under a picker's look the presets end a little above the popup's foot.
+                let body_stack = if Env::of(ui).get::<PopupLook>() == PopupLook::Picker {
+                    body_stack.footer(|_, _| {}).footer_gap(Gap::Tight)
+                } else {
+                    body_stack
+                };
+                let out: Option<PresetOutput<K>> = body_stack
                     .header(|ui, cx| {
                         if let Some(head) = head.as_mut() {
                             (head.0)(ui, cx);
