@@ -99,14 +99,14 @@
         "status.warn.solid": "#e0b040",
         "surface.canvas": "#272b31",
         "text.faint": "#525966",
-        "text.muted": "#434955"
+        "text.muted": "#58606e"
       },
       "dark": {
         "status.bad.solid": "#e0554a",
         "status.warn.solid": "#e0b040",
         "surface.canvas": "#272b31",
         "text.faint": "#a9b0bc",
-        "text.muted": "#bfc6d1"
+        "text.muted": "#969faf"
       }
     }
   }
