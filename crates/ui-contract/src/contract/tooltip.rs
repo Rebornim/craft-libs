@@ -523,10 +523,19 @@ fn control_place(ctx: &egui::Context, env: &Env, tip: egui::Id, at: TooltipAt, r
         screen.top() - overlay::layer_room(ctx).top() >= height + TIP_GAP
     };
     match at {
-        TooltipAt::AboveEnd if fits_above() => beside(Side::Above, Align::End, Vec2::new(0.0, -TIP_GAP)),
+        TooltipAt::AboveEnd if fits_above() => {
+            let bottom = pixel_up(screen.top() - TIP_GAP, ctx.pixels_per_point());
+            beside(Side::Above, Align::End, Vec2::new(0.0, bottom - screen.top()))
+        }
         TooltipAt::AboveEnd | TooltipAt::Before => beside(Side::Start, Align::Center, Vec2::new(before, 0.0)),
         TooltipAt::Control | TooltipAt::Pointer => Place::anchored(Anchor::Rect(rect), Side::Below, Align::Start),
     }
+}
+
+/// `y` on its nearest pixel, and on the upper one from halfway, so a tooltip above a control never comes closer to it
+/// than its gap by the rounding of a half pixel.
+fn pixel_up(y: f32, pixels_per_point: f32) -> f32 {
+    (y * pixels_per_point - 0.5).ceil() / pixels_per_point
 }
 
 fn overlay_motion() -> motion::MotionSpec {

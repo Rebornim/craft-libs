@@ -59,6 +59,25 @@ fn a_tooltip_without_the_room_above_stands_before_its_control() {
 }
 
 #[trial]
+fn a_tooltip_above_a_control_on_half_a_pixel_keeps_its_whole_gap() {
+    const PIXELS_PER_POINT: f32 = 2.0;
+    let gap = |pixels_down: f32| {
+        let at = MIDDLE + Vec2::new(0.0, pixels_down / PIXELS_PER_POINT);
+        let button = Rect::from_center_size(at, BUTTON);
+        let mut fixture = Fixture::new(move |ui| {
+            let _ = Button::new("R").tooltip(TooltipSpec::new(TIP).at(TooltipAt::AboveEnd)).show_at(ui, button);
+        });
+        fixture.window(WINDOW).pixels_per_point(PIXELS_PER_POINT).settle();
+        fixture.frame(vec![moved(at)]).advance(DELAY).settle();
+        let tips = fixture.by_role(Role::TOOLTIP);
+        let [tip] = &tips[..] else { panic!("one tooltip shows, not {}", tips.len()) };
+        let bottom = (tip.rect.bottom() * PIXELS_PER_POINT).round();
+        button.top() * PIXELS_PER_POINT - bottom
+    };
+    assert!(gap(0.5) >= gap(0.0), "no closer on half a pixel: {} {}", gap(0.5), gap(0.0));
+}
+
+#[trial]
 fn the_places_mirror_right_to_left() {
     let (tip, button) = placed(MIDDLE, TooltipAt::AboveEnd, Direction::Rtl);
     assert!((0.0..3.0).contains(&(tip.left() - button.left())) && tip.right() > button.right(), "growing back from its end: {tip:?} {button:?}");
