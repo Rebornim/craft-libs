@@ -33,6 +33,9 @@ const CAPTION_HEAD_AIR: f32 = 1.5;
 /// The room beside the label of a [`ChosenOption::Sunken`] option, in points.
 const JOINED_OPTION_PAD: f32 = 3.0;
 
+/// How far that label is set below the middle of its line, in points, as the text in the field is.
+const JOINED_OPTION_DROP: f32 = 0.5;
+
 /// How far a group's title is moved in its line, in points: up over the options of a list, down over the tiles of a grid.
 const TITLE_DROP: f32 = 0.5;
 
@@ -143,6 +146,7 @@ impl Component for ListRow<'_> {
         // Options joined to their field line up with the text in it.
         if form == RowForm::Option && cx.env::<ChosenOption>() == ChosenOption::Sunken {
             sizes.pad = JOINED_OPTION_PAD;
+            sizes.label_drop = JOINED_OPTION_DROP;
         }
         // A plain title stands just inside the tiles it heads.
         if key.still {

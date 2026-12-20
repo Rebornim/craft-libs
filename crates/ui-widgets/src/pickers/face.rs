@@ -69,6 +69,9 @@ const PLAIN_CLOSER: f32 = 2.5;
 /// From the start edge of a box joined to its list ([`PopupLook::Joined`]) to its text, in points.
 const JOINED_TEXT: f32 = 7.0;
 
+/// How far the text of a box joined to its list is set below the middle of its line, in points.
+const JOINED_TEXT_DROP: f32 = 0.5;
+
 /// From the end edge of a box joined to its list to the middle of its chevron, in points.
 const JOINED_ARROW: f32 = 11.0;
 
@@ -397,8 +400,12 @@ impl Component for SelectFace<'_> {
                     ui.draw().text(detail_rect, &detail);
                 }
                 None => {
-                    let lift = if self.strong_arrow { BUTTON_TEXT_LIFT } else { 0.0 };
-                    ui.draw().text(placed.text.translate(Vec2::new(0.0, -lift)), &run);
+                    let shift = match cx.env.get::<PopupLook>() {
+                        _ if self.strong_arrow => -BUTTON_TEXT_LIFT,
+                        PopupLook::Joined => JOINED_TEXT_DROP,
+                        _ => 0.0,
+                    };
+                    ui.draw().text(placed.text.translate(Vec2::new(0.0, shift)), &run);
                 }
             }
         }

@@ -16,6 +16,8 @@ const QUARTER_TURN: f32 = std::f32::consts::FRAC_PI_2;
 /// The chevron's arms, as a share of the glyph rect's side: it spans two fifths of the side along the arrow and a
 /// fifth across.
 const ARM: f32 = 0.1;
+/// The arms of a joined field's chevron, a little longer.
+const JOINED_ARM: f32 = 0.12;
 /// The submenu arrow's base and depth, as shares of the glyph rect's side.
 const ARROW_BASE: f32 = 0.55;
 const ARROW_DEPTH: f32 = 0.35;
@@ -179,7 +181,7 @@ impl DisclosureGlyph {
             let (half, depth) = (side * base / 2.0, side * depth / 2.0);
             [Vec2::new(-depth, -half), Vec2::new(depth, 0.0), Vec2::new(-depth, half)]
         } else {
-            let arm = side * ARM;
+            let arm = side * if self.form == ArrowForm::Joined { JOINED_ARM } else { ARM };
             [Vec2::new(-arm, -arm * 2.0), Vec2::new(arm, 0.0), Vec2::new(-arm, arm * 2.0)]
         };
         points
