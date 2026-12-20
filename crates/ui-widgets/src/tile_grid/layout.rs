@@ -339,9 +339,9 @@ impl TileArrangement {
         if count == 0 {
             return;
         }
-        let ArrangeSpacing { row_gap, inset, .. } = spacing;
+        let ArrangeSpacing { gap, inset, row_air, .. } = spacing;
         let content = (width - 2.0 * inset).max(1.0);
-        let mut y = self.height - inset + row_gap;
+        let mut y = self.height - inset + gap + row_air;
         for _ in 0..count {
             self.tails.push(Rect::from_min_size(pos2(inset, y), vec2(content, height)));
             y += height;
@@ -390,8 +390,8 @@ pub struct ArrangeSpacing {
     pub gap: f32,
     /// Around the content.
     pub inset: f32,
-    /// Between rows of tiles, and above a group's header.
-    pub row_gap: f32,
+    /// Room added to `gap` between rows of tiles and above a group's header.
+    pub row_air: f32,
     /// A group header's height.
     pub group_header: f32,
     /// The height of the header of a group inside another, set close under its parent's title when the parent has no
@@ -405,7 +405,7 @@ pub struct ArrangeSpacing {
 impl ArrangeSpacing {
     /// Spacing of `gap` between tiles, `inset` around the content and headers `group_header` high.
     pub fn new(gap: f32, inset: f32, group_header: f32) -> Self {
-        ArrangeSpacing { gap, inset, row_gap: gap, group_header, nested_header: None, ruled: false }
+        ArrangeSpacing { gap, inset, row_air: 0.0, group_header, nested_header: None, ruled: false }
     }
 
     /// The spacing with group headers that are dividers when `ruled`.
@@ -443,7 +443,8 @@ pub fn aspects_of<K>(source: &dyn ItemSource<K>) -> Vec<f32> {
 pub fn arrange<K>(aspects: &[f32], groups: &[TileGroup<K>], width: f32, tiling: Tiling, spacing: ArrangeSpacing, around: Around) -> TileArrangement {
     let sanitized: Vec<f32> = aspects.iter().map(|a| if a.is_finite() && *a > 0.0 { *a } else { 1.0 }).collect();
     let n = sanitized.len();
-    let ArrangeSpacing { gap, inset, row_gap, group_header, nested_header, ruled } = spacing;
+    let ArrangeSpacing { gap, inset, row_air, group_header, nested_header, ruled } = spacing;
+    let row_gap = gap + row_air;
     let content = (width - 2.0 * inset).max(1.0);
     let mut out = TileArrangement { tiles: vec![Rect::NOTHING; n], ..TileArrangement::default() };
 

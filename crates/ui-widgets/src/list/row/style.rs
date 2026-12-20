@@ -155,8 +155,8 @@ pub enum ChosenOption {
     /// `accent.fill` with `text.on_accent_fill`, apart from a list's selected rows, and no mark column: the fill alone
     /// marks the chosen row. FilmCraft's.
     Accent,
-    /// A quiet tint of the accent over the popup with the row's own ink and no outline or mark column: the tint alone
-    /// marks the chosen row. High contrast keeps the outline. TextureCraft's.
+    /// A quiet tint of the accent over the popup in a `line.control_edge` hairline, with the row's own ink and no mark
+    /// column: the tint marks the chosen row. High contrast keeps the outline. TextureCraft's.
     Tint,
 }
 
