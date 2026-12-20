@@ -2,7 +2,7 @@
 
 use super::placement::{Placed, Sizes, StatusMeasure, action_link};
 use super::show::{LINK, STATUS_ACTION, TEXT_CELL, TOGGLE};
-use super::style::{ListRowStyle, RowForm, row_ink_of};
+use super::style::{ListRowStyle, RowForm, SOFT_DETAIL_SCALE, SOFT_LABEL_SCALE, row_ink_of};
 use super::thumb::{RowThumb, ThumbPaint, ThumbTargetLook, target_at};
 use super::trailing::{TrailingFace, TrailingItem, accent_run, cell_key, disabled_run, field_key, trailing_run};
 use super::{LabelUnderline, ListRow, ProgressLayout, RowRun, StripeLook, ThumbTarget};
@@ -104,14 +104,37 @@ impl ListRow<'_> {
         }
     }
 
+    /// The lines from the groups the row stands in down to its toggle `cell`, with a branch to the row.
+    fn paint_guides(&self, ui: &mut PaintUi<'_>, cx: &Cx<'_, Self>, cell: Rect) {
+        let (levels, step) = (self.levels(), cx.style.sizes.indent);
+        let line = |from: Pos2, to: Pos2| PaintShape::Path(vec![from, to]);
+        let draw = ui.draw();
+        for back in 1..=levels {
+            let x = cell.center().x - back as f32 * step;
+            draw.stroke(&line(Pos2::new(x, cx.rect.top()), Pos2::new(x, cx.rect.bottom())), StrokeWidth::Thin, cx.style.toggle_box);
+        }
+        if levels > 0 {
+            let x = cell.center().x - step;
+            draw.stroke(&line(Pos2::new(x, cell.center().y), Pos2::new(x + step * 0.5, cell.center().y)), StrokeWidth::Thin, cx.style.toggle_box);
+        }
+    }
+
     pub(super) fn paint_toggles(&self, ui: &mut PaintUi<'_>, cx: &Cx<'_, Self>, placed: &Placed) {
         let icon = cx.style.sizes.mark;
         let form = RowForm::of(self.option, self.command);
         for (at, cell) in &placed.toggles {
             let toggle = &self.toggles[*at];
             let part = TOGGLE.at(*at as u64);
+            if cx.style.sizes.soft {
+                self.paint_guides(ui, cx, *cell);
+            }
             if let Some(fill) = toggle.fill {
-                ui.draw().data_fill(&PaintShape::Rect(*cell, CornerRadius::ZERO), fill);
+                let (area, corner) = if cx.style.sizes.soft {
+                    (Rect::from_center_size(cell.center(), Vec2::splat(icon)), cx.style.sizes.bar_corner)
+                } else {
+                    (*cell, CornerRadius::ZERO)
+                };
+                ui.draw().data_fill(&PaintShape::Rect(area, corner), fill);
             }
             match &toggle.face {
                 ToggleFace::Check => {
@@ -193,20 +216,27 @@ impl ListRow<'_> {
             }
             None => self.first.take(),
         };
+        let bare: Vec<bool> = std::iter::once(false).chain(self.extras.iter().map(|extra| extra.bare)).collect();
         let mut paints = first.into_iter().map(Some).chain(self.extras.iter_mut().map(|extra| extra.paint.take()));
         for (at, thumb) in rects.iter().enumerate() {
             if let Some(Some(paint)) = paints.next() {
                 let _ = ui.child(("thumb", at), thumb.shrink(frame), RowThumb::new(paint));
             }
             // The frame is the slot's square edge, and the picture fills the slot inside it.
-            if at > 0 || first_framed.get() {
-                ui.draw().stroke(&PaintShape::Rect(*thumb, CornerRadius::ZERO), StrokeWidth::Thin, style.thumb_frame);
+            if !bare.get(at).copied().unwrap_or(false) && (at > 0 || first_framed.get()) {
+                let corner = if style.sizes.soft { style.sizes.bar_corner } else { CornerRadius::ZERO };
+                let (width, edge) = if style.sizes.soft && self.targets.contains(target_at(at)) {
+                    (StrokeWidth::Medium, style.thumb_target)
+                } else {
+                    (StrokeWidth::Thin, style.thumb_frame)
+                };
+                ui.draw().stroke(&PaintShape::Rect(*thumb, corner), width, edge);
             }
         }
         // Adjacent targets are one target together (a frame and its content): one set of brackets frames them all.
         let mut at = 0;
         while at < rects.len() {
-            if !self.targets.contains(target_at(at)) {
+            if style.sizes.soft || !self.targets.contains(target_at(at)) {
                 at += 1;
                 continue;
             }
@@ -293,6 +323,17 @@ impl ListRow<'_> {
         }
     }
 
+    /// Paints the strip of the panel under a soft row, over its fill and its marks.
+    pub(super) fn paint_foot(&self, draw: &Draw<'_>, cx: &Cx<'_, Self>) {
+        let foot = cx.style.sizes.room.foot;
+        if foot > 0.0 {
+            // The rule between two rows stays at the strip's end
+            let rule = if self.divider_below { draw.width(StrokeWidth::Thin) } else { 0.0 };
+            let bottom = cx.rect.bottom();
+            draw.fill(&PaintShape::Rect(Rect::from_x_y_ranges(cx.rect.x_range(), bottom - foot..=bottom - rule), CornerRadius::ZERO), cx.style.foot);
+        }
+    }
+
     /// Paints the stripe at the start of the content, the corner mark in the trailing top corner (in `ink`) and the
     /// outline of the row's run.
     pub(super) fn paint_marks(&self, draw: &Draw<'_>, cx: &Cx<'_, Self>, placed: &Placed, ink: StyleColor) {
@@ -305,7 +346,11 @@ impl ListRow<'_> {
                     let room = placed.band.shrink2(Vec2::new(0.0, sizes.bar_inset.y));
                     (Flow::new(room, rtl).span(sizes.bar_inset.x, draw.width(width)), sizes.bar_corner)
                 }
-                _ => (Flow::new(placed.band, rtl).span(0.0, draw.width(width)), CornerRadius::ZERO),
+                _ => {
+                    // A soft row's stripe is as tall as its fill, which ends at the strip under it
+                    let room = if sizes.soft { rect.with_max_y(rect.bottom() - sizes.room.foot) } else { placed.band };
+                    (Flow::new(room, rtl).span(0.0, draw.width(width)), CornerRadius::ZERO)
+                }
             };
             draw.data_fill(&PaintShape::Rect(bar, corner), color);
         }
@@ -358,7 +403,7 @@ impl ListRow<'_> {
         // A heading's detail sits at the end of the label's line and the title is cut to what it leaves.
         let beside = match (&self.detail, self.heading) {
             (Some(detail), true) => {
-                let run = self.detail_run(detail).role(style.detail.role).color(cx.resolve(&style.detail.color)).elide();
+                let run = self.detail_run(detail, sizes).role(style.detail.role).color(cx.resolve(&style.detail.color)).elide();
                 let shown = draw.layout(&run, label.width());
                 let x = if rtl { label.left() } else { label.right() - shown.size().x };
                 draw.galley(Pos2::new(x, top + (sizes.label_line - shown.size().y) / 2.0), &shown);
@@ -381,7 +426,7 @@ impl ListRow<'_> {
                 }
                 _ => {
                     let cut = if self.elide_middle { Wrap::ElideMiddle } else { Wrap::Elide };
-                    let run = self.label_run(cx.resolved.label).role(look.role).color(ink).wrap(cut);
+                    let run = self.label_run(cx.resolved.label, sizes).role(look.role).color(ink).wrap(cut);
                     let room = Rect::from_min_size(Pos2::new(label.left(), top), Vec2::new(width, sizes.label_line));
                     let after = self.detail_after_label();
                     if self.underline == LabelUnderline::Dashed || after.is_some() {
@@ -419,7 +464,8 @@ impl ListRow<'_> {
             top += self.progress_line(sizes);
         }
         if let Some(detail) = self.detail.as_ref().filter(|_| self.detail_line()) {
-            let run = self.detail_run(detail).role(style.detail.role).color(cx.resolve(&style.detail.color)).elide();
+            let run = self.detail_run(detail, sizes).role(style.detail.role).color(cx.resolve(&style.detail.color)).elide();
+            top += sizes.room.lines;
             draw.text(Rect::from_min_size(Pos2::new(label.left(), top), Vec2::new(label.width(), sizes.detail_line)), &run);
             top += sizes.detail_line;
         }
@@ -433,22 +479,22 @@ impl ListRow<'_> {
 
 impl ListRow<'_> {
     /// Builds the detail run consistently for measurement and painting.
-    pub(super) fn detail_run<'s>(&self, detail: &'s crate::runtime::env::Label) -> TextRun<'s> {
+    pub(super) fn detail_run<'s>(&self, detail: &'s crate::runtime::env::Label, sizes: &Sizes) -> TextRun<'s> {
         let mut span = Span::new(detail.as_str());
         span.tabular = self.detail_tabular;
-        TextRun::spans(vec![span])
+        sizes.scaled(TextRun::spans(vec![span]), SOFT_DETAIL_SCALE)
     }
 
     /// The label as a run without its role and colour: its styled spans (`label_spans`) when it has them, else `label`
     /// as one span, every span italic under `italic` and underlined under a solid `underline`.
-    pub(super) fn label_run<'s>(&'s self, label: &'s str) -> TextRun<'s> {
+    pub(super) fn label_run<'s>(&'s self, label: &'s str, sizes: &Sizes) -> TextRun<'s> {
         let mut spans: Vec<Span<'s>> = if self.label_spans.is_empty() { vec![Span::new(label)] } else { self.label_spans.clone() };
         let underline = self.underline == LabelUnderline::Solid;
         for span in &mut spans {
             span.italic |= self.italic;
             span.underline |= underline;
         }
-        TextRun::spans(spans)
+        sizes.scaled(TextRun::spans(spans), SOFT_LABEL_SCALE)
     }
 
     /// The text cells, inset and centred on the row's height, each aligned as its column says.
