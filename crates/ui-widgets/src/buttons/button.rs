@@ -42,6 +42,9 @@ const OUTLINED_FILL: f32 = 0.5;
 /// The room beside an outlined button's label, in points.
 const OUTLINED_SIDE: f32 = 11.0;
 
+/// The extra room over an outlined button's text, in points, which sets it level with the labels beside the button.
+const OUTLINED_DROP: f32 = 1.0;
+
 /// The style of a push button.
 #[derive(Clone, Debug, PartialEq, ComponentStyle)]
 #[style(variants = [Variant::SECONDARY, Variant::PRIMARY, Variant::GHOST, Variant::DANGER, Variant::look(Emphasis::Outline, Tone::Accent), Variant::look(Emphasis::Ghost, Tone::Accent), super::FILLED])]
@@ -537,6 +540,7 @@ impl Component for Button<'_> {
             (style.text.color, style.icon.color) = (look.clone(), look);
             style.text.role = TypeRole::Body;
             (style.metrics.padding.start, style.metrics.padding.end) = (OUTLINED_SIDE, OUTLINED_SIDE);
+            style.metrics.padding.top += OUTLINED_DROP;
             style.metrics.min_size.y = style.metrics.min_size.y.max(cx.tokens.size.control.md + cx.tokens.stroke.thin);
         }
         // A set-aside item's label (and its icons, which read with it) in the shared text ink, in every enabled state;

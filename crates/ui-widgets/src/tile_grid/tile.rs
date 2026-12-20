@@ -36,6 +36,9 @@ use egui::{Color32, CornerRadius, Pos2, Rect, Response, Vec2};
 const STARS: u8 = 5;
 /// The share of the scrim's opacity that veils a dimmed, rejected or hidden tile's picture.
 const DIM_VEIL: f32 = 0.45;
+/// How far before its centre a picker's tile name starts, in points: under half a pixel, so only a name that would
+/// start between two pixels moves, to the first of them.
+const NAME_LEAN: f32 = 0.1;
 
 /// What a tile's own parts report, besides what the collection reads from the pointer.
 #[derive(Clone, Debug, PartialEq)]
@@ -1936,6 +1939,7 @@ impl Tile<'_> {
     fn text_x(rect: Rect, width: f32, cx: &Cx<'_, Self>) -> f32 {
         let sizes = &cx.style.sizes;
         match ((sizes.card && !sizes.text.centred()) || sizes.inline, cx.flow.is_rtl()) {
+            (false, _) if sizes.whole_pick => rect.center().x - width / 2.0 - NAME_LEAN,
             (false, _) => rect.center().x - width / 2.0,
             (true, false) => rect.left(),
             (true, true) => rect.right() - width,

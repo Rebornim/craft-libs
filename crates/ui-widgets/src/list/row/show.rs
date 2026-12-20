@@ -33,6 +33,9 @@ const CAPTION_HEAD_AIR: f32 = 1.5;
 /// How far a group's title is moved in its line, in points: up over the options of a list, down over the tiles of a grid.
 const TITLE_DROP: f32 = 0.5;
 
+/// The size of a caption under a plain title against the caption role's: a little nearer the names of the tiles it heads.
+const PLAIN_CAPTION_SCALE: f32 = 22.0 / 21.0;
+
 pub(super) const TOGGLE: PartKey = PartKey::new("toggle");
 pub(super) const TEXT_CELL: PartKey = PartKey::new("text-cell");
 pub(super) const TOGGLE_CELL: PartKey = PartKey::new("toggle-cell");
@@ -135,6 +138,9 @@ impl Component for ListRow<'_> {
         if key.still {
             sizes.pad = tokens.space.gap.inline - tokens.stroke.thin;
             sizes.label_drop = TITLE_DROP;
+            if key.caption_head {
+                sizes.label_scale = PLAIN_CAPTION_SCALE;
+            }
         }
         let muted = match key.ink {
             RowInk::Dimmed => text.faint,
