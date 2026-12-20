@@ -494,12 +494,8 @@ fn borderless(cx: &StyleCx<'_>, fill: craft_theme::Rgba) -> SurfaceLook {
 fn button_box(cx: &StyleCx<'_>) -> SurfaceLook {
     let mut look = borderless(cx, cx.tokens.color.surface.control);
     let open = cx.color(cx.tokens.color.line.control_edge);
-    let edge = look
-        .fill
-        .clone()
-        .when(Flags::OPEN, open)
-        .when(Flags::FOCUS_VISIBLE, cx.color(cx.tokens.color.line.focus))
-        .when(Flags::RECORDING, cx.recording_edge());
+    let focus = cx.color(cx.tokens.color.line.focus);
+    let edge = look.fill.clone().when(Flags::FOCUS_VISIBLE, focus).when(Flags::RECORDING, cx.recording_edge()).when(Flags::OPEN, open);
     if let Some(border) = &mut look.border {
         *border = edge;
     }
