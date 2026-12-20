@@ -629,4 +629,8 @@ impl<K> ItemSource<K> for Filtered<'_, K> {
     fn sub_row(&self, at: usize) -> Option<usize> {
         self.source.sub_row(self.at[at])
     }
+
+    fn toggle_inset(&self, at: usize, step: f32) -> f32 {
+        self.source.toggle_inset(self.at[at], step)
+    }
 }

@@ -307,6 +307,10 @@ pub struct NumberField<'a, V: NumberValue + 'static = Option<f64>> {
     /// Without one the field reads and writes with the env's locale and the spellings of `unit_kind`.
     #[prop]
     codec: Option<NumberCodec>,
+    /// An inline number's digits are as wide as the face draws them, as the text round it is, in place of tabular
+    /// figures.
+    #[prop(flag)]
+    text_figures: bool,
     /// What the number counts: typed text may carry this kind's unit spellings ("12 mm") in the user's language or
     /// English, and the field shows at most the kind's decimals.
     #[prop]
@@ -644,6 +648,7 @@ impl<'a, V: NumberValue + 'static> NumberField<'a, V> {
             common: Common::new(),
             value,
             codec: None,
+            text_figures: false,
             unit_kind: None,
             range: None,
             step: None,
@@ -890,7 +895,7 @@ impl<'a, V: NumberValue + 'static> NumberField<'a, V> {
             self.options.role = self.value_role();
         }
         let inline = self.field_look == super::FieldLook::Inline;
-        self.options.tabular = inline;
+        self.options.tabular = inline && !self.text_figures;
         self.options.ink = inline.then_some(Ink::Accent);
         self.options.inline = inline;
         self.options.arrows_from_end = inline;

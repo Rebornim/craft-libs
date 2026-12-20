@@ -42,15 +42,20 @@ fn row_cells(
     layout: &dyn ItemLayout,
     at: usize,
     offset: ScrollPos,
-    sub_row: &dyn Fn() -> Option<usize>,
+    moved: &dyn Fn() -> (Option<usize>, f32),
     header: &super::header::Header,
     indent_step: f32,
 ) -> Vec<(ColumnKey, Rect)> {
     let mut cells = Vec::new();
     layout.cells(at, offset, &mut cells);
-    if let Some(steps) = sub_row() {
+    let (sub_row, inset) = moved();
+    if sub_row.is_some() || inset > 0.0 {
         let toggles: Vec<ColumnKey> = header.toggle_columns().map(|(key, _)| key).collect();
-        craft_behavior::sub_row_cells(&mut cells, |key| toggles.contains(key), steps as f32 * indent_step, false);
+        let is_toggle = |key: &ColumnKey| toggles.contains(key);
+        // The inset counts from the toggle columns, which stand before the content the cells move into
+        let columns = || cells.iter().filter(|(key, _)| is_toggle(key)).map(|(_, cell)| cell.width()).sum::<f32>();
+        let indent = sub_row.map_or_else(|| inset - columns(), |steps| steps as f32 * indent_step);
+        craft_behavior::sub_row_cells(&mut cells, is_toggle, indent, false);
     }
     cells
 }
@@ -505,10 +510,24 @@ impl<C: Collection> ItemsHooks<'_, '_, C> {
         logical_point(layout, rect, rtl, at)
     }
 
-    /// The cells of row `at` (logical): the layout's, with a sub-row's toggle cells at its indent in its content
-    /// (`sub_row_cells`), where the row draws them. A press acts on the cell it lands in.
+    /// The cells of row `at` (logical): the layout's, with the toggle cells of a sub-row and of a row that moves with
+    /// its level at their indent (`sub_row_cells`), where the row draws them. A press acts on the cell it lands in.
     pub(super) fn row_cells(&self, layout: &C::ItemLayout, at: usize, offset: ScrollPos) -> Vec<(ColumnKey, Rect)> {
-        row_cells(layout, at, offset, &|| self.source.sub_row(at), &self.header, self.indent_step)
+        let moved = || (self.source.sub_row(at), self.source.toggle_inset(at, self.indent_step));
+        row_cells(layout, at, offset, &moved, &self.header, self.indent_step)
+    }
+
+    /// The cells of row `at` on the screen where it draws its toggles outside their columns, `None` where they stand in
+    /// them. The rows show in `rect` at `offset`.
+    pub(super) fn drawn_cells(
+        &self,
+        layout: &C::ItemLayout,
+        (rect, offset, rtl): (Rect, ScrollPos, bool),
+        at: usize,
+    ) -> Option<Vec<(ColumnKey, Rect)>> {
+        let moved = self.source.sub_row(at).is_some() || self.source.toggle_inset(at, self.indent_step) > 0.0;
+        let screen = |(key, cell)| (key, self.to_screen(layout, rect, cell, rtl));
+        moved.then(|| self.row_cells(layout, at, offset).into_iter().map(screen).collect())
     }
 
     /// The toggle cell under `point` (logical) in row `at`: its column, how it toggles and its rect.

@@ -7,6 +7,7 @@ use craft_behavior::{Metrics, Proposal, Sense};
 use craft_ui::contract::{
     Bind, Common, Component, Cx, Entry, MeasureCx, NoValue, Outcome, PaintUi, Props as _, Role, Sizing, TooltipSpec, WordSetCx as _,
 };
+use craft_ui::list::RowDress;
 use craft_ui::pickers::{Select, SelectLook};
 use craft_ui::runtime::env::Label;
 use craft_ui::style::{ComponentStyle, StyleCx};
@@ -51,6 +52,11 @@ pub struct BlendPairStyle {
     #[style(metrics)]
     metrics: Metrics,
     gap: f32,
+    /// The height of each line of a stacked text pair, where a soft row sets them as lines of text; `None` keeps the
+    /// controls' own.
+    line: Option<f32>,
+    /// How far the mode's arrow reaches past the number's end in such a row, so its glyph and the number end together.
+    reach: f32,
 }
 
 /// A quiet blend-mode select and an opacity percent field, stacked or inline: the blend cell of a row, and a leaf a
@@ -152,7 +158,8 @@ impl BlendPair {
         let tip = TooltipSpec::new(name.clone());
         let (look, sizing) = match self.arrangement {
             BlendArrangement::Stacked => (SelectLook::Quiet, Sizing::FillWidth),
-            BlendArrangement::Inline | BlendArrangement::StackedText => (SelectLook::Mark, Sizing::Content),
+            BlendArrangement::Inline => (SelectLook::Mark, Sizing::Content),
+            BlendArrangement::StackedText => (SelectLook::RowText, Sizing::Content),
         };
         let select = Select::new(name.clone(), Bind::given(self.mode.clone()), &self.modes).look(look).sizing(sizing).enabled(!self.off);
         if self.off { select.tooltip(tip.disabled_text(reason.clone())).description(reason.as_str()) } else { select.tooltip(tip) }
@@ -165,7 +172,8 @@ impl BlendPair {
         let field = percent_number(name, self.opacity, !self.off, self.off.then_some(reason));
         let field = match self.arrangement {
             BlendArrangement::Stacked => field.popup_slider(PERCENT),
-            BlendArrangement::Inline | BlendArrangement::StackedText => field.look(FieldLook::Inline).sizing(Sizing::Content),
+            BlendArrangement::Inline => field.look(FieldLook::Inline).sizing(Sizing::Content),
+            BlendArrangement::StackedText => field.look(FieldLook::Inline).sizing(Sizing::Content).text_figures(),
         };
         if self.off { field.description(reason.as_str()) } else { field }
     }
@@ -179,7 +187,13 @@ impl Component for BlendPair {
     type Output = BlendPairOutput;
 
     fn style(cx: &StyleCx<'_>, _: BlendPairStyleKey) -> BlendPairStyle {
-        BlendPairStyle { metrics: Metrics::new(), gap: cx.tokens.space.gap.row }
+        let soft = cx.env::<RowDress>() == RowDress::Soft;
+        BlendPairStyle {
+            metrics: Metrics::new(),
+            gap: cx.tokens.space.gap.row,
+            reach: if soft { cx.tokens.space.gap.tight } else { 0.0 },
+            line: soft.then_some(cx.tokens.size.row.text + cx.tokens.stroke.thin),
+        }
     }
 
     fn sense(&self) -> Sense {
@@ -259,14 +273,15 @@ impl Component for BlendPair {
                 let mode_width = select.x.min(rect.width());
                 // The host can give the pair less than its ideal height. Lose the gap first, then share the
                 // remaining height so neither control takes input from the neighbouring row.
-                let gap = gap.min((rect.height() - select.y - field.y).max(0.0));
-                let line = (rect.height() - gap) * 0.5;
+                let gap = if cx.style.line.is_some() { 0.0 } else { gap.min((rect.height() - select.y - field.y).max(0.0)) };
+                let line = ((rect.height() - gap) * 0.5).min(cx.style.line.unwrap_or(f32::INFINITY));
                 let mode_height = select.y.min(line);
                 let field_height = field.y.min(line);
                 let top = rect.center().y - (mode_height + gap + field_height) / 2.0;
+                let reach = cx.style.reach;
                 let at_end = |width: f32| if rtl { rect.min.x } else { rect.max.x - width };
                 (
-                    Rect::from_min_size(egui::pos2(at_end(mode_width), top), Vec2::new(mode_width, mode_height)),
+                    Rect::from_min_size(egui::pos2(at_end(mode_width) + if rtl { -reach } else { reach }, top), Vec2::new(mode_width, mode_height)),
                     Rect::from_min_size(egui::pos2(at_end(field_width), top + mode_height + gap), Vec2::new(field_width, field_height)),
                 )
             }

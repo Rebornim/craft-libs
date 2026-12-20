@@ -34,6 +34,8 @@ pub enum ArrowForm {
     Submenu,
     /// The stroked chevron after the text of a field, a picker or a button that opens a menu.
     Dropdown,
+    /// The same chevron, smaller, after the text of a picker in a list row.
+    SmallDropdown,
 }
 
 /// Which arrow a field or a picker shows after its text ([`DisclosureGlyph::dropdown_of`]). An app sets it once at its
@@ -69,6 +71,8 @@ pub struct DisclosureGlyph {
 
 /// The arrow of a field or picker: the fine stroked chevron.
 const DROPDOWN: DisclosureGlyph = DisclosureGlyph::dropdown_form();
+/// The arrow of a picker that reads as text in a list row.
+const SMALL_DROPDOWN: DisclosureGlyph = DisclosureGlyph { form: ArrowForm::SmallDropdown, ..DisclosureGlyph::dropdown_form() };
 /// The arrow of a field or picker under [`DropdownArrow::Triangle`]: the small filled triangle pointing down.
 const DROPDOWN_TRIANGLE: DisclosureGlyph = DisclosureGlyph::new(1.0);
 /// The arrow of a button that opens a menu.
@@ -105,13 +109,18 @@ impl DisclosureGlyph {
 
     /// Whether the arrow is a filled shape rather than a stroked chevron.
     const fn filled(&self) -> bool {
-        !matches!(self.form, ArrowForm::Dropdown)
+        !matches!(self.form, ArrowForm::Dropdown | ArrowForm::SmallDropdown)
     }
 
     /// The icon of the arrow after the text of a picker's face or a field with a list: the chevron. A component reads
     /// the app's choice through [`DisclosureGlyph::dropdown_of`].
     pub fn dropdown() -> crate::primitives::IconSpec<'static> {
         crate::primitives::IconSpec::glyph(&DROPDOWN)
+    }
+
+    /// The icon of the small chevron after the text of a picker in a list row.
+    pub(crate) fn small_dropdown() -> crate::primitives::IconSpec<'static> {
+        crate::primitives::IconSpec::glyph(&SMALL_DROPDOWN)
     }
 
     /// The icon of the arrow after the text of a picker's face or a field with a list, in the form `arrow` names: a
@@ -167,7 +176,11 @@ impl DisclosureGlyph {
     /// icon side for the disclosure and the chevron (a `Disclosure` at the standard size), the menu text size for the
     /// submenu arrow. Every placement shows the same shape.
     fn side(&self, tokens: &UiTokens) -> f32 {
-        if self.form == ArrowForm::Submenu { tokens.typography.body.size } else { tokens.size.icon.md }
+        match self.form {
+            ArrowForm::Submenu => tokens.typography.body.size,
+            ArrowForm::SmallDropdown => tokens.size.icon.glyph_sm,
+            _ => tokens.size.icon.md,
+        }
     }
 
     /// The glyph's colour: the muted text colour in the place of the normal one. A state that recolours the ink (a
