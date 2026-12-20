@@ -109,7 +109,10 @@ pub struct IconButtonStyle {
 const TAB_EDGE: f32 = 1.0;
 
 /// How far a tab's chevron box reaches over its glyph's, in points.
-const TAB_OVERLAP: f32 = 6.0;
+const TAB_OVERLAP: f32 = 8.0;
+
+/// How much larger a tab's chevron box is than its glyph's, in points.
+const TAB_ARROW: f32 = 2.0;
 
 /// The mark an icon button shows for the popup it opens.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -265,13 +268,15 @@ impl Component for IconButton<'_> {
         };
         let mut metrics = face.metrics;
         let (mut mark_inset, mut arrow) = (cx.tokens.space.gap.tight, cx.tokens.size.icon.glyph_sm);
-        let tab = (cx.env::<super::ActiveLook>() == super::ActiveLook::Tab).then(|| {
+        let look = cx.env::<super::ActiveLook>();
+        let tab = look.is_tab().then(|| {
             let (space, colors) = (&cx.tokens.space, &cx.tokens.color);
-            // The glyph and a chevron as large as it stand close, with room around them for the tab's edge.
+            // The glyph and a slightly larger chevron stand close, with room around them for the tab's edge.
             let height = metrics.min_size.y + space.gap.tight;
-            metrics = metrics.min_size(Vec2::new(height + space.gap.inline, height));
+            let wide = if look == super::ActiveLook::WideTab { space.gap.tight } else { 0.0 };
+            metrics = metrics.min_size(Vec2::new(height + space.gap.inline + wide, height));
             glyph.side = (cx.tokens.size.icon.sm + cx.tokens.size.icon.md) / 2.0;
-            (mark_inset, arrow) = (0.0, glyph.side);
+            (mark_inset, arrow) = (wide, glyph.side + TAB_ARROW);
             surface = surface.clone().radius(UiTokens::corner(cx.tokens.shape.radius.surface + 1.0));
             let opaque = |color: craft_theme::Rgba| crate::style::rgba_color(color);
             (opaque(colors.surface.background), opaque(colors.line.control_edge))
