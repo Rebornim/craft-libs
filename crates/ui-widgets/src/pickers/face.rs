@@ -108,6 +108,10 @@ pub struct SelectFace<'a> {
     #[style_key]
     #[prop]
     role: TypeRole,
+    /// The chevron is small, dim and close after the text.
+    #[style_key]
+    #[prop]
+    small_arrow: bool,
 }
 
 impl<'a> SelectFace<'a> {
@@ -126,6 +130,7 @@ impl<'a> SelectFace<'a> {
             detail: None,
             thumb_size: None,
             role: TypeRole::Body,
+            small_arrow: false,
         }
         .label(text)
     }
@@ -203,7 +208,10 @@ impl Component for SelectFace<'_> {
     type Output = Response;
 
     fn style(cx: &StyleCx<'_>, key: SelectFaceStyleKey) -> SelectFaceStyle {
-        let field = FieldStyle::at(cx);
+        let mut field = FieldStyle::at(cx);
+        if key.small_arrow {
+            field = field.glyph_side(cx.tokens.size.icon.glyph_sm).glyph_gap(0.0);
+        }
         // A thumbnail alone, and a fitted box, keep the field's padding and height, not the widths a field keeps for
         // its text; `measure` caps a fitted box at the field length.
         let metrics = field.metrics();
@@ -229,7 +237,14 @@ impl Component for SelectFace<'_> {
             metrics,
             text: TextLook::new(key.role, cx.host_ink(ink.clone())),
             placeholder: TextLook::new(key.role, cx.host_muted_ink(Stateful::new(muted).off(States::new(muted, muted, muted, off)))),
-            chevron: IconLook::new(field.glyph().side, cx.host_ink(ink)),
+            chevron: IconLook::new(
+                field.glyph().side,
+                if key.small_arrow {
+                    cx.host_muted_ink(Stateful::new(caption).off(States::new(caption, caption, caption, off)))
+                } else {
+                    cx.host_ink(ink)
+                },
+            ),
             thumb: match key.thumb_size.filter(|size| *size != ThumbSize::None) {
                 Some(size) => size.pick([cx.tokens.size.thumb.sm, cx.tokens.size.thumb.md, cx.tokens.size.thumb.lg]),
                 None if chip => cx.tokens.size.icon.sm,
