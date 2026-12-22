@@ -175,6 +175,9 @@ pub struct Work {
     /// The app rings each click as it gives it ([`clicked`]): the pointer's own arrival on a stop does not ring, so
     /// no ring comes before the click or after what it clicked is gone.
     pub rings: bool,
+    /// What the pointer's name must not cover near it (text and controls beside the one it works): the name goes to
+    /// the side of the pointer clear of them.
+    pub clear: Vec<Rect>,
 }
 
 /// Keys the pointer shows beside it, in plain ASCII (`Ctrl+D`, `R + click`), and how long they stay once the command
@@ -381,8 +384,9 @@ struct Plugin {
     pressed: f32,
     /// Where it was when it set off for its resting place, and when.
     park: Option<(Pos2, f64)>,
-    /// A button it clicked, lit until then.
-    lit: Option<(Rect, f64)>,
+    /// A button it clicked, lit until then, and whether it was in a menu, list or dialog over the window: once that
+    /// closed, no light stays where it was.
+    lit: Option<(Rect, f64, bool)>,
     /// An eased value is still on its way.
     settling: bool,
     /// The answers that arrived since the last frame: which request, and its error.
@@ -1556,22 +1560,37 @@ impl Plugin {
         };
         let under = if self.failed.is_some() { vec2(6.0, 27.0) } else { vec2(15.0, 18.0) } * size;
         // The name and the action's label move as one block: near the bottom edge both go above the pointer
-        let mut at = pos + under;
         let stack = (19.0 + 5.0 + 22.0) * size;
-        // A tooltip the window shows by the pointer stays readable: the name goes above the pointer, as at the bottom edge
-        let named = Rect::from_min_size(at, vec2(64.0, 19.0) * size);
-        if at.y + stack + 4.0 > ctx.content_rect().bottom() || tooltips(ctx).iter().any(|tip| tip.intersects(named)) {
-            at.y = pos.y - stack - 6.0;
-        }
+        let wide = 64.0 * size;
+        // Below and to the right, else below and to the left, above and to the right, above and to the left: the first
+        // clear of a tooltip the window shows by the pointer and of what the app keeps clear, within the window
+        let below = pos.y + under.y;
+        let above = pos.y - stack - 6.0;
+        let sides = [pos2(pos.x + under.x, below), pos2(pos.x - wide - 6.0, below), pos2(pos.x + under.x, above), pos2(pos.x - wide - 6.0, above)];
+        let screen = ctx.content_rect();
+        let tips = tooltips(ctx);
+        let clear: &[Rect] = self.act.as_ref().or(self.ran.as_ref().map(|(act, _)| act)).map_or(&[], |act| &act.work.clear);
+        let free = |at: &Pos2| {
+            let named = Rect::from_min_size(*at, vec2(64.0, 19.0) * size);
+            at.y + stack + 4.0 <= screen.bottom()
+                && at.y >= screen.top()
+                && at.x >= screen.left()
+                && !tips.iter().chain(clear.iter()).any(|keep| keep.intersects(named))
+        };
+        let at = sides.iter().copied().find(free).unwrap_or(if below + stack + 4.0 > screen.bottom() { sides[2] } else { sides[0] });
         tag(&painter, at, &name, colour, ink(colour), alpha, size);
     }
 
     /// The button it clicks, lit up a moment with its own words still readable on it; a button that is gone (a menu
     /// that closed) takes its light and its landing ring with it.
     fn paint_lit(&mut self, ctx: &Context, painter: &egui::Painter, accent: Color32, place: Option<(&Leg, &Place)>, now: f64) {
+        // A menu on its way out (fading as it closes) is still in the window's tree: the light of its pick goes with it at
+        // once, and is not lit again, never left floating where the menu was
+        let shut = !craft_ui::runtime::overlay::any_open(ctx, craft_ui::runtime::overlay::OpenFilter::Keys);
+        let layered = |button: &Rect| ctx.layer_id_at(button.center()).is_some_and(|layer| layer.order != Order::Background);
         if self.lit.is_some() || self.landed_on.is_some() {
             let host = WindowHost::of(ctx);
-            if self.lit.is_some_and(|(button, _)| !still_shown(&host, button)) {
+            if self.lit.is_some_and(|(button, _, over)| !still_shown(&host, button) || (over && shut)) {
                 self.lit = None;
             }
             if self.landed_on.is_some_and(|button| !still_shown(&host, button)) {
@@ -1586,10 +1605,11 @@ impl Plugin {
         if let Some((Leg::Click(_) | Leg::Glide(_), Place { button: Some(button), .. })) = place
             && (matches!(place, Some((Leg::Click(_), _))) || on(button))
             && still_shown(&WindowHost::of(ctx), *button)
+            && !(shut && layered(button))
         {
-            self.lit = Some((*button, now + LIT));
+            self.lit = Some((*button, now + LIT, !shut && layered(button)));
         }
-        if let Some((button, until)) = self.lit {
+        if let Some((button, until, _)) = self.lit {
             let left = ((until - now) / LIT_OUT).clamp(0.0, 1.0) as f32;
             if left > 0.0 {
                 // The light goes over the control, which still shows through it: a field keeps its value readable, and
