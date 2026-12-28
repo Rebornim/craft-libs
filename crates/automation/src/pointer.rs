@@ -1289,13 +1289,15 @@ impl Plugin {
         let Some(act) = self.act.as_mut() else { return true };
         // Held by the app since the last step: the show takes up where it was
         let last = self.stepped.replace(now);
-        if std::mem::take(&mut self.paused)
-            && act.planned
-            && let Some(last) = last
-        {
+        let held = std::mem::take(&mut self.paused) && act.planned;
+        if held && let Some(last) = last {
             act.leg_began += (now - last).max(0.0);
         }
         act.place(host);
+        // Held: the pointer stays where it is this frame, never running on through legs whose time had already gone
+        if held {
+            return false;
+        }
         // A tab the app opened for this command draws its buttons a frame later: wait for them, briefly
         let found = act.places.iter().filter(|place| !place.path.is_empty() || place.how == How::Stay).count();
         if !act.planned && !act.work.looking && found < act.work.stops.len().max(1) && now - act.leg_began < SETTLE {
