@@ -51,6 +51,8 @@ const LAND: f64 = 0.03;
 const CLICK: f64 = 0.22;
 /// The time of each further click of a double or triple click
 const AGAIN_CLICK: f64 = 0.12;
+/// How long a glide waits at most for its place to show before it goes on without it.
+const LATER: f64 = 1.2;
 /// How long the pointer stays on a place the app held it on for its own click, once that click is given.
 const CLICK_AFTER: f64 = 0.06;
 /// How long a press squeezes the pointer before it springs back, within its click.
@@ -302,6 +304,8 @@ struct Act {
     leg_began: f64,
     speed: f64,
     from: Pos2,
+    /// How long the running glide has waited for its place, which the window does not show yet.
+    waited: f64,
     planned: bool,
     /// The selection box drawn so far.
     boxed: Option<Rect>,
@@ -818,6 +822,7 @@ pub(crate) fn ready(request: &ControlRequest) -> bool {
                 leg_began: now,
                 speed: 1.0,
                 from,
+                waited: 0.0,
                 planned: false,
                 boxed: None,
                 after: false,
@@ -1355,6 +1360,12 @@ impl Plugin {
                 Leg::Glide(i) => {
                     if let Some(to) = act.places.get(*i).and_then(|place| place.path.first()) {
                         self.pos = Some(act.from.lerp(*to, glide(t * (GLIDE + LAND) / GLIDE)));
+                    } else if act.places.get(*i).is_some_and(|place| place.missed.is_some()) && act.waited < LATER {
+                        // Its place comes with what the click before opens (a dialog, a new shape): the glide starts
+                        // once it shows, from where the pointer is, never jumping onto it part way
+                        act.waited += last.map_or(0.0, |last| (now - last).max(0.0));
+                        act.leg_began = now;
+                        return false;
                     }
                 }
                 Leg::Trace(i) => {
@@ -1374,6 +1385,7 @@ impl Plugin {
             }
             act.leg_began += time;
             act.leg += 1;
+            act.waited = 0.0;
             act.from = self.pos.unwrap_or(act.from);
             // Only a press on something ripples: a button never found is not pressed
             // A click the app already gave there rang with it
