@@ -51,6 +51,8 @@ const LAND: f64 = 0.03;
 const CLICK: f64 = 0.22;
 /// The time of each further click of a double or triple click
 const AGAIN_CLICK: f64 = 0.12;
+/// How long the pointer stays on a place the app held it on for its own click, once that click is given.
+const CLICK_AFTER: f64 = 0.06;
 /// How long a press squeezes the pointer before it springs back, within its click.
 const SQUEEZE: f64 = 0.13;
 /// A stroke's time; a long one takes up to `TRACE_LONG` times as long.
@@ -360,6 +362,11 @@ const PRESS_SHOWN: f64 = 0.7;
 #[derive(Default)]
 struct Plugin {
     off: bool,
+    /// The window shows something the pointer must not be seen on, such as a slide show to an audience: it still acts
+    /// there, undrawn ([`set_hidden`]).
+    hidden: bool,
+    /// It was drawn in the window's last pass ([`drawn`]).
+    drawn: bool,
     pos: Option<Pos2>,
     act: Option<Act>,
     /// The last command that ran, and when.
@@ -543,6 +550,18 @@ fn reads(method: &str, params: &Value) -> bool {
 pub fn set_shown(ctx: &Context, shown: bool) {
     ctx.add_plugin(Plugin::default());
     ctx.with_plugin(|p: &mut Plugin| p.off = !shown);
+}
+
+/// Keeps the pointer, its name, rings and keys from being drawn in the window, such as while it presents to an
+/// audience, while it still acts there: shown again, it is where its acting left it.
+pub fn set_hidden(ctx: &Context, hidden: bool) {
+    ctx.add_plugin(Plugin::default());
+    ctx.with_plugin(|p: &mut Plugin| p.hidden = hidden);
+}
+
+/// Whether the pointer was drawn in the window's last pass, for tests.
+pub fn drawn(ctx: &Context) -> bool {
+    ctx.with_plugin(|p: &mut Plugin| p.drawn).unwrap_or(false)
 }
 
 /// What the pointer acted out so far, for tests.
@@ -1089,6 +1108,16 @@ impl Act {
             // Once planned, a control that closes (a gallery, a menu) keeps its place
             for (i, (old, new)) in self.places.iter_mut().zip(fresh).enumerate() {
                 if new.path.is_empty() {
+                    // A place still to come that the app no longer goes to (a drag that would end where it starts): its
+                    // legs take no time, so the pointer does not stand where it was for them
+                    if new.how == How::Stay && old.how != How::Stay && old.path.is_empty() {
+                        for (leg, seconds) in self.legs.iter_mut().skip(self.leg) {
+                            if matches!(leg, Leg::Glide(at) | Leg::Click(at) | Leg::Trace(at) if *at == i) {
+                                *seconds = 0.0;
+                            }
+                        }
+                        *old = new;
+                    }
                     continue;
                 }
                 // A place found late that is a drag: its click still to come becomes the drag
@@ -1291,7 +1320,15 @@ impl Plugin {
         let last = self.stepped.replace(now);
         let held = std::mem::take(&mut self.paused) && act.planned;
         if held && let Some(last) = last {
-            act.leg_began += (now - last).max(0.0);
+            let frozen = act.leg_began + (now - last).max(0.0);
+            // Held on a click's place while the app gives its own click there: the click's moment runs on, all but its
+            // end, so the pointer goes on soon after the app's click instead of standing out the whole moment again
+            act.leg_began = if matches!(act.legs.get(act.leg), Some((Leg::Click(_), _))) {
+                let time = act.leg_time();
+                frozen.min(act.leg_began.max(now - (time - CLICK_AFTER.min(time))))
+            } else {
+                frozen
+            };
         }
         act.place(host);
         // Held: the pointer stays where it is this frame, never running on through legs whose time had already gone
@@ -1516,10 +1553,15 @@ impl Plugin {
         // It is drawn only off the controls: on one, its ring and tick would read as the control's own (a ticked box)
         let on_control = match (place, act) {
             (Some((_, place)), _) => place.button.is_some() || place.how == How::Hop,
-            (None, None) => self.ran.as_ref().is_some_and(|(ran, _)| ran.places.last().is_some_and(|place| place.button.is_some() || place.how == How::Hop)),
+            (None, None) => {
+                self.ran.as_ref().is_some_and(|(ran, _)| ran.places.last().is_some_and(|place| place.button.is_some() || place.how == How::Hop))
+            }
             (None, Some(_)) => false,
         };
-        let run_alpha = self.run.as_mut().and_then(|run| paint_run(run, &painter, pos, now, dt, accent, if on_control { 0.0 } else { alpha }));
+        // A run of commands each acted out whole, click by click, shows each as it goes: no ring of the run beside it
+        let whole = act.or(self.ran.as_ref().map(|(ran, _)| ran)).is_some_and(|act| act.work.whole);
+        let run_alpha =
+            self.run.as_mut().and_then(|run| paint_run(run, &painter, pos, now, dt, accent, if on_control || whole { 0.0 } else { alpha }));
 
         let shake = self.failed.as_ref().map_or(0.0, |(_, at)| {
             let t = (now - at) as f32;
@@ -1566,25 +1608,34 @@ impl Plugin {
             _ => "Agent".to_owned(),
         };
         let under = if self.failed.is_some() { vec2(6.0, 27.0) } else { vec2(15.0, 18.0) } * size;
-        // The name and the action's label move as one block: near the bottom edge both go above the pointer
-        let stack = (19.0 + 5.0 + 22.0) * size;
-        let wide = 64.0 * size;
-        // Below and to the right, else below and to the left, above and to the right, above and to the left: the first
-        // clear of a tooltip the window shows by the pointer and of what the app keeps clear, within the window
-        let below = pos.y + under.y;
-        let above = pos.y - stack - 6.0;
-        let sides = [pos2(pos.x + under.x, below), pos2(pos.x - wide - 6.0, below), pos2(pos.x + under.x, above), pos2(pos.x - wide - 6.0, above)];
+        // The name's own size, so it sits right by the tip on whichever side it goes
+        let room = vec2(painter.layout_no_wrap(name.clone(), FontId::proportional(13.0 * size), Color32::WHITE).size().x + 12.0 * size, 19.0 * size);
+        let gap = 3.0 * size;
+        // Below and to the right by the tail, else below and to the left, above and to the right, above and to the left,
+        // each touching the tip
+        let sides = [
+            pos + under,
+            pos2(pos.x - room.x - gap, pos.y + gap),
+            pos2(pos.x + gap, pos.y - room.y - gap),
+            pos2(pos.x - room.x - gap, pos.y - room.y - gap),
+        ];
         let screen = ctx.content_rect();
         let tips = tooltips(ctx);
         let clear: &[Rect] = self.act.as_ref().or(self.ran.as_ref().map(|(act, _)| act)).map_or(&[], |act| &act.work.clear);
-        let free = |at: &Pos2| {
-            let named = Rect::from_min_size(*at, vec2(64.0, 19.0) * size);
-            at.y + stack + 4.0 <= screen.bottom()
-                && at.y >= screen.top()
-                && at.x >= screen.left()
-                && !tips.iter().chain(clear.iter()).any(|keep| keep.intersects(named))
+        // The first side that covers nothing of a tooltip the window shows by the pointer or of what the app keeps clear
+        // (a value, a box beside it); with none, the side that covers least, a tooltip counting most. Off the window it
+        // is no side.
+        let covered = |named: Rect, keep: &Rect| {
+            let over = named.intersect(*keep);
+            if over.is_positive() { over.area() } else { 0.0 }
         };
-        let at = sides.iter().copied().find(free).unwrap_or(if below + stack + 4.0 > screen.bottom() { sides[2] } else { sides[0] });
+        let cost = |at: &Pos2| {
+            let named = Rect::from_min_size(*at, room);
+            screen
+                .contains_rect(named)
+                .then(|| tips.iter().map(|keep| covered(named, keep) * 8.0).sum::<f32>() + clear.iter().map(|keep| covered(named, keep)).sum::<f32>())
+        };
+        let at = sides.iter().filter_map(|at| cost(at).map(|cost| (*at, cost))).min_by(|a, b| a.1.total_cmp(&b.1)).map_or(sides[0], |(at, _)| at);
         tag(&painter, at, &name, colour, ink(colour), alpha, size);
     }
 
@@ -1727,6 +1778,7 @@ impl egui::Plugin for Plugin {
         if self.off || ctx.viewport_id() != ViewportId::ROOT {
             return;
         }
+        self.drawn = false;
         let now = ctx.input(|i| i.time);
         self.settle(now);
         // Once a command ran, the pointer goes to what it changed and stays there; a command on many things leaves it
@@ -1764,8 +1816,15 @@ impl egui::Plugin for Plugin {
             self.pos = Some(at);
         }
         let Some(pos) = self.pos else { return };
-        self.paint(&ctx, now, pos);
-        self.paint_keys(&ctx, now, pos);
+        if self.hidden {
+            // Nothing of what it does while hidden shows once it is drawn again: no ring, light or key left over
+            (self.keys, self.press, self.lit, self.landed, self.landed_on) = (None, None, None, None, None);
+            self.ripples.clear();
+        } else {
+            self.paint(&ctx, now, pos);
+            self.paint_keys(&ctx, now, pos);
+            self.drawn = true;
+        }
         let busy = self.act.is_some() || self.run.is_some() || !self.ripples.is_empty() || self.settling || self.keys.is_some() || self.lively(now);
         if busy {
             ctx.request_repaint();
