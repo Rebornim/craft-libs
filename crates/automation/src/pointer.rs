@@ -1397,9 +1397,9 @@ impl Plugin {
             {
                 self.ripples.push((act.from, act.leg_began, ripple));
             }
-            // A glide that ends on a click stands there a frame at least, however short the legs are: the app sees the
-            // pointer at that stop, and may hold it there for its own click, before it goes on
-            if matches!(leg, Leg::Glide(_)) && matches!(act.legs.get(act.leg), Some((Leg::Click(_), _))) {
+            // A glide that ends on a click, or where a drag starts, stands there a frame at least, however short the
+            // legs are: the app sees the pointer at that stop, and may hold it there for its own press, before it goes on
+            if matches!(leg, Leg::Glide(_)) && matches!(act.legs.get(act.leg), Some((Leg::Click(_) | Leg::Trace(_), _))) {
                 return false;
             }
         }
