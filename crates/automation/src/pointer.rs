@@ -1400,6 +1400,11 @@ impl Plugin {
             // A glide that ends on a click, or where a drag starts, stands there a frame at least, however short the
             // legs are: the app sees the pointer at that stop, and may hold it there for its own press, before it goes on
             if matches!(leg, Leg::Glide(_)) && matches!(act.legs.get(act.leg), Some((Leg::Click(_) | Leg::Trace(_), _))) {
+                // A drag goes its whole way from where it starts, however long the pointer stood there first: the time
+                // it stood is not taken off the drag, which would jump to its end
+                if matches!(act.legs.get(act.leg), Some((Leg::Trace(_), _))) {
+                    act.leg_began = act.leg_began.max(now);
+                }
                 return false;
             }
         }
