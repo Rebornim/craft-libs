@@ -1625,8 +1625,15 @@ impl Plugin {
         let body = 1.0 - self.pressed;
         let scale = vec2(size * body * (1.0 + squash * 0.8), size * body * (1.0 - squash));
         // Away from the buttons the pointer takes the shape of its job: draw, type, move or fill
-        // A click the app gives through its window (a thumbnail, a cell) is a plain click whatever the command: the arrow
-        let clicked = |act: &Act, place: &Place| act.work.whole && place.how == How::Click;
+        // A click the app gives through its window (a thumbnail, a cell) is a plain click whatever the command: the arrow.
+        // So is the hop on to the work after a way's last pick (a menu's item, a dialog's button): it only rests there
+        let clicked = |act: &Act, place: &Place| {
+            let after_pick = place.how == How::Hop
+                && act.places.last().is_some_and(|last| std::ptr::eq(last, place))
+                && act.places.len() >= 2
+                && act.places[act.places.len() - 2].button.is_some();
+            act.work.whole && (place.how == How::Click || after_pick)
+        };
         let job = match (act, place) {
             (Some(act), Some((leg, place @ Place { button: None, .. })))
                 if (!matches!(leg, Leg::Glide(_)) || act.leg_share(now) > 0.55) && !clicked(act, place) =>
@@ -1710,8 +1717,11 @@ impl Plugin {
         if self.lit.is_some() || self.landed_on.is_some() {
             let host = WindowHost::of(ctx);
             // One that was over a menu goes once what shows there is not (its menu closed, the menus behind it still open)
+            // One over a menu also goes a moment after the app clicked it: the click closes its menu, which may still be
+            // fading out, still in the window's tree, while the pointer goes on
+            let picked = |button: &Rect| self.clicked.is_some_and(|(at, when)| button.expand(2.0).contains(at) && now - when >= 0.05);
             if let Some((button, _, over)) = self.lit
-                && (!still_shown(&host, button) || (over && (shut || !layered(&button))))
+                && (!still_shown(&host, button) || (over && (shut || !layered(&button) || picked(&button))))
             {
                 self.lit = None;
                 self.unlit = over.then_some(button);
