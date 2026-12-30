@@ -1657,7 +1657,7 @@ impl Plugin {
         if let Some(since) = self.already.map(|at| now - at) {
             if since < ALREADY {
                 let fade = (((ALREADY - since) / ALREADY_OUT).clamp(0.0, 1.0)) as f32;
-                check(&painter, pos + vec2(10.0, -16.0) * size, 0.75 * size, (since / 0.12).clamp(0.0, 1.0) as f32, accent, fade * alpha);
+                already_badge(&painter, pos + vec2(19.0, -9.0) * size, size, (since / 0.12).clamp(0.0, 1.0) as f32, accent, fade * alpha);
             } else {
                 self.already = None;
             }
@@ -2009,6 +2009,30 @@ fn check(painter: &egui::Painter, at: Pos2, size: f32, k: f32, accent: Color32, 
         }
         painter.add(Shape::line(line.clone(), stroke));
     }
+}
+
+/// The pointer's own small round badge in the accent with a white check drawn in as far as `k` (0 to 1), centred at
+/// `at`: what it rests on is already as asked. A badge, not a bare tick, so it never reads as the control's own tick.
+fn already_badge(painter: &egui::Painter, at: Pos2, size: f32, k: f32, accent: Color32, alpha: f32) {
+    if alpha <= 0.0 {
+        return;
+    }
+    let r = 7.5 * size;
+    painter.circle_filled(at + vec2(0.0, 1.5), r, Color32::from_rgb(0x0b, 0x0c, 0x0e).gamma_multiply(0.35 * alpha));
+    painter.circle_filled(at, r, accent.gamma_multiply(alpha));
+    painter.circle_stroke(at, r, Stroke::new(1.2, Color32::WHITE.gamma_multiply(alpha)));
+    let points = [vec2(-3.6, 0.2), vec2(-1.0, 2.8), vec2(3.8, -2.6)].map(|p| at + p * size);
+    let first = points[0].distance(points[1]);
+    let all = first + points[1].distance(points[2]);
+    let reach = k * all;
+    let mut line = vec![points[0]];
+    if reach <= first {
+        line.push(points[0].lerp(points[1], reach / first));
+    } else {
+        line.push(points[1]);
+        line.push(points[1].lerp(points[2], (reach - first) / (all - first)));
+    }
+    painter.add(Shape::line(line, Stroke::new(1.8 * size, ink(accent).gamma_multiply(alpha))));
 }
 
 /// How far sideways the pointer is as it shakes off the person's refused input.
