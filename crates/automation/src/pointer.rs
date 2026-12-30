@@ -77,6 +77,12 @@ const LIT: f64 = 0.35;
 const LIT_OUT: f64 = 0.08;
 /// How near the person's mouse makes the pointer see-through, and how faint it gets.
 const NEAR: f32 = 80.0;
+/// How long after the person's mouse last moved it still makes the pointer see-through near it: a mouse left lying
+/// where it is is no one reaching for what the pointer covers
+const NEAR_MOVED: f64 = 1.0;
+/// How long the small check beside the pointer shows that what it rests on is already as asked, and its fade at the end.
+const ALREADY: f64 = 0.45;
+const ALREADY_OUT: f64 = 0.12;
 /// The squash and stretch as a command on many things lands.
 const SQUASH: f64 = 0.32;
 /// The glide to what a command changed, after it ran.
@@ -439,6 +445,10 @@ struct Plugin {
     /// Where the person's own mouse last was in the window, as their input brings it: the window's pointer may be the
     /// agent's.
     person: Option<Pos2>,
+    /// When the person's own mouse last moved.
+    person_moved: Option<f64>,
+    /// When the app said what the pointer rests on is already as asked ([`already`]): a small check beside it.
+    already: Option<f64>,
     /// Reading commands the app acts out all the same, as it shows them in the window ([`act_out_reads`]).
     shown_reads: Vec<String>,
     /// The mouse button the app just pressed for the pointer that is not a plain click, shown beside it until then.
@@ -646,6 +656,13 @@ pub fn right_clicked(ctx: &Context, at: Pos2) {
         p.press = Some((Press::Right, now + PRESS_SHOWN));
         p.app_clicked();
     });
+}
+
+/// What the pointer rests on is already as the command asks (a toggle already on, a choice already made): a small check
+/// beside it a moment, in the accent, with no click and no words.
+pub fn already(ctx: &Context) {
+    let now = ctx.input(|i| i.time);
+    ctx.with_plugin(|p: &mut Plugin| p.already = Some(now));
 }
 
 /// What the app clicked is gone (a menu closed, a view ended): its ring and light go with it, never left on what was
@@ -1246,6 +1263,9 @@ impl Plugin {
                 !refuse
             }
             Event::PointerMoved(at) => {
+                if self.person.is_none_or(|was| was.distance(*at) > 1.0) {
+                    self.person_moved = Some(now);
+                }
                 self.person = Some(*at);
                 !self.showing
             }
@@ -1495,7 +1515,13 @@ impl Plugin {
         // The eased values, as the demo has them: each moves smoothly towards its target
         // The window's pointer standing on the agent's is the agent's own input (a click or a drag it makes), not a person
         // Only the person's own mouse: the window's pointer is the agent's while it clicks and types
-        let mouse = self.person.filter(|at| at.distance(pos) > 2.0).map(|at| at.distance(pos + vec2(8.0, 14.0)));
+        // It stays solid while it acts, and by a mouse the person left lying where it is: only their mouse moving up to it
+        // at rest makes it see-through
+        let moving = self.person_moved.is_some_and(|at| now - at < NEAR_MOVED);
+        let mouse = self
+            .person
+            .filter(|at| at.distance(pos) > 2.0 && moving && self.act.is_none())
+            .map(|at| at.distance(pos + vec2(8.0, 14.0)));
         let near = match mouse {
             Some(distance) if distance < NEAR => 1.0 - (0.15 + 0.35 * distance / NEAR),
             _ => 0.0,
@@ -1618,6 +1644,15 @@ impl Plugin {
         if let Some((closed, fade)) = run_alpha {
             check(&painter, pos, size, ((now - closed) / 0.2).clamp(0.0, 1.0) as f32, accent, fade * alpha);
         }
+        // Already as asked: a small check above and to the right of the tip, drawn in quickly, gone with a short fade
+        if let Some(since) = self.already.map(|at| now - at) {
+            if since < ALREADY {
+                let fade = (((ALREADY - since) / ALREADY_OUT).clamp(0.0, 1.0)) as f32;
+                check(&painter, pos + vec2(10.0, -16.0) * size, 0.75 * size, (since / 0.12).clamp(0.0, 1.0) as f32, accent, fade * alpha);
+            } else {
+                self.already = None;
+            }
+        }
         // Only the pointer's name shows: what it does is seen in the window, never said in words under it
         let name = match (&self.failed, self.landed) {
             (Some(_), _) => "Error".to_owned(),
@@ -1665,7 +1700,8 @@ impl Plugin {
         let layered = |button: &Rect| ctx.layer_id_at(button.center()).is_some_and(|layer| layer.order != Order::Background);
         if self.lit.is_some() || self.landed_on.is_some() {
             let host = WindowHost::of(ctx);
-            if self.lit.is_some_and(|(button, _, over)| !still_shown(&host, button) || (over && shut)) {
+            // One that was over a menu goes once what shows there is not (its menu closed, the menus behind it still open)
+            if self.lit.is_some_and(|(button, _, over)| !still_shown(&host, button) || (over && (shut || !layered(&button)))) {
                 self.lit = None;
             }
             if self.landed_on.is_some_and(|button| !still_shown(&host, button)) {
@@ -1705,7 +1741,8 @@ impl Plugin {
         }
         if let Some((keys, _)) = &self.keys {
             let painter = ctx.layer_painter(LayerId::new(Order::Debug, Id::unique("craft_agent_pointer")));
-            keycap(&painter, pos, keys, (1.0 - self.near) * (1.0 - self.behind));
+            let clear = self.act.as_ref().or(self.ran.as_ref().map(|(act, _)| act)).map_or(&[][..], |act| &act.work.clear[..]);
+            keycap(&painter, pos, keys, clear, (1.0 - self.near) * (1.0 - self.behind));
         }
         if self.press.is_some_and(|(_, until)| now > until) {
             self.press = None;
@@ -1730,12 +1767,26 @@ fn tooltips(ctx: &Context) -> Vec<Rect> {
 
 /// Keys drawn as a key above and to the left of the pointer's tip, clear of its name below it and of the field the
 /// pointer types in (a value typed shows on the field's line, under the tip).
-fn keycap(painter: &egui::Painter, at: Pos2, keys: &str, alpha: f32) {
+fn keycap(painter: &egui::Painter, at: Pos2, keys: &str, clear: &[Rect], alpha: f32) {
     let font = FontId::proportional(13.0);
     let galley = painter.layout_no_wrap(keys.to_owned(), font, Color32::WHITE);
     let size = galley.size() + vec2(14.0, 8.0);
     let screen = painter.ctx().content_rect();
-    let corner = pos2((at.x - size.x - 10.0).max(screen.left() + 2.0), (at.y - size.y - 22.0).max(screen.top() + 2.0));
+    let fit = |corner: Pos2| pos2(corner.x.clamp(screen.left() + 2.0, screen.right() - size.x - 2.0), corner.y.clamp(screen.top() + 2.0, screen.bottom() - size.y - 2.0));
+    // Above and to the left of the tip, else above and to the right, left of it, below and to the left: the first that
+    // covers nothing the app keeps clear (the field being typed in, a value beside it), else the one covering least
+    let corners = [
+        pos2(at.x - size.x - 10.0, at.y - size.y - 22.0),
+        pos2(at.x + 10.0, at.y - size.y - 22.0),
+        pos2(at.x - size.x - 14.0, at.y - size.y / 2.0),
+        pos2(at.x - size.x - 10.0, at.y + 26.0),
+    ]
+    .map(fit);
+    let cost = |corner: &Pos2| {
+        let rect = Rect::from_min_size(*corner, size);
+        clear.iter().map(|keep| rect.intersect(*keep)).filter(|over| over.is_positive()).map(|over| over.area()).sum::<f32>()
+    };
+    let corner = corners.iter().map(|corner| (*corner, cost(corner))).min_by(|a, b| a.1.total_cmp(&b.1)).map_or(corners[0], |(corner, _)| corner);
     let rect = Rect::from_min_size(corner, size);
     painter.rect_filled(rect.translate(vec2(0.0, 3.0)), 5.0, Color32::from_rgb(0x0b, 0x0c, 0x0e).gamma_multiply(alpha));
     painter.rect_filled(rect, 5.0, CHIP.gamma_multiply(alpha));
@@ -1835,14 +1886,14 @@ impl egui::Plugin for Plugin {
         let Some(pos) = self.pos else { return };
         if self.hidden {
             // Nothing of what it does while hidden shows once it is drawn again: no ring, light or key left over
-            (self.keys, self.press, self.lit, self.landed, self.landed_on) = (None, None, None, None, None);
+            (self.keys, self.press, self.lit, self.landed, self.landed_on, self.already) = (None, None, None, None, None, None);
             self.ripples.clear();
         } else {
             self.paint(&ctx, now, pos);
             self.paint_keys(&ctx, now, pos);
             self.drawn = true;
         }
-        let busy = self.act.is_some() || self.run.is_some() || !self.ripples.is_empty() || self.settling || self.keys.is_some() || self.lively(now);
+        let busy = self.act.is_some() || self.run.is_some() || !self.ripples.is_empty() || self.settling || self.keys.is_some() || self.already.is_some() || self.lively(now);
         if busy {
             ctx.request_repaint();
         } else if let Some((_, at)) = &self.ran {
