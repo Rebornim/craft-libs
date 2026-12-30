@@ -449,6 +449,8 @@ struct Plugin {
     person_moved: Option<f64>,
     /// When the app said what the pointer rests on is already as asked ([`already`]): a small check beside it.
     already: Option<f64>,
+    /// A light taken off a control whose menu closed under it: not lit again while the pointer still stands there.
+    unlit: Option<Rect>,
     /// Reading commands the app acts out all the same, as it shows them in the window ([`act_out_reads`]).
     shown_reads: Vec<String>,
     /// The mouse button the app just pressed for the pointer that is not a plain click, shown beside it until then.
@@ -819,6 +821,7 @@ pub(crate) fn ready(request: &ControlRequest) -> bool {
             p.worked = Some(now);
             let count = p.ran.as_ref().filter(|(ran, at)| ran.command == command && now - at < AGAIN).map_or(1, |(ran, _)| ran.count + 1);
             p.follow_run(&command, count, now);
+            p.unlit = None;
             // The keys of the command before go as this one starts
             p.keys = None;
             // A command that finds nothing on screen still shows its name where the pointer is
@@ -1622,13 +1625,19 @@ impl Plugin {
         let body = 1.0 - self.pressed;
         let scale = vec2(size * body * (1.0 + squash * 0.8), size * body * (1.0 - squash));
         // Away from the buttons the pointer takes the shape of its job: draw, type, move or fill
+        // A click the app gives through its window (a thumbnail, a cell) is a plain click whatever the command: the arrow
+        let clicked = |act: &Act, place: &Place| act.work.whole && place.how == How::Click;
         let job = match (act, place) {
-            (Some(act), Some((leg, Place { button: None, .. }))) if !matches!(leg, Leg::Glide(_)) || act.leg_share(now) > 0.55 => act.job(),
+            (Some(act), Some((leg, place @ Place { button: None, .. })))
+                if (!matches!(leg, Leg::Glide(_)) || act.leg_share(now) > 0.55) && !clicked(act, place) =>
+            {
+                act.job()
+            }
             // The job's shape stays while its name does, once it ran on the work itself (not on a button)
             (None, _) if self.failed.is_none() => self
                 .ran
                 .as_ref()
-                .filter(|(ran, at)| now - at < GLOW && ran.places.last().is_some_and(|place| place.button.is_none()))
+                .filter(|(ran, at)| now - at < GLOW && ran.places.last().is_some_and(|place| place.button.is_none() && !clicked(ran, place)))
                 .map_or(Job::Point, |(ran, _)| ran.job()),
             _ => Job::Point,
         };
@@ -1701,8 +1710,11 @@ impl Plugin {
         if self.lit.is_some() || self.landed_on.is_some() {
             let host = WindowHost::of(ctx);
             // One that was over a menu goes once what shows there is not (its menu closed, the menus behind it still open)
-            if self.lit.is_some_and(|(button, _, over)| !still_shown(&host, button) || (over && (shut || !layered(&button)))) {
+            if let Some((button, _, over)) = self.lit
+                && (!still_shown(&host, button) || (over && (shut || !layered(&button))))
+            {
                 self.lit = None;
+                self.unlit = over.then_some(button);
             }
             if self.landed_on.is_some_and(|button| !still_shown(&host, button)) {
                 (self.landed, self.landed_on) = (None, None);
@@ -1717,6 +1729,7 @@ impl Plugin {
             && (matches!(place, Some((Leg::Click(_), _))) || on(button))
             && still_shown(&WindowHost::of(ctx), *button)
             && !(shut && layered(button))
+            && self.unlit != Some(*button)
         {
             self.lit = Some((*button, now + LIT, !shut && layered(button)));
         }
