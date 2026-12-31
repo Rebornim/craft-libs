@@ -81,7 +81,7 @@ const NEAR: f32 = 80.0;
 /// where it is is no one reaching for what the pointer covers
 const NEAR_MOVED: f64 = 1.0;
 /// How long the small check beside the pointer shows that what it rests on is already as asked, and its fade at the end.
-const ALREADY: f64 = 0.45;
+const ALREADY: f64 = 0.8;
 const ALREADY_OUT: f64 = 0.12;
 /// The squash and stretch as a command on many things lands.
 const SQUASH: f64 = 0.32;
@@ -188,6 +188,9 @@ pub struct Work {
     /// What the pointer's name must not cover near it (text and controls beside the one it works): the name goes to
     /// the side of the pointer clear of them.
     pub clear: Vec<Rect>,
+    /// Where the pointer waits while its next place does not show yet, once what it stood on (a menu's pick, a dialog's
+    /// button) is gone: on the work, never on whatever came under it.
+    pub waits_at: Option<Pos2>,
 }
 
 /// Keys the pointer shows beside it, in plain ASCII (`Ctrl+D`, `R + click`), and how long they stay once the command
@@ -447,8 +450,9 @@ struct Plugin {
     person: Option<Pos2>,
     /// When the person's own mouse last moved.
     person_moved: Option<f64>,
-    /// When the app said what the pointer rests on is already as asked ([`already`]): a small check beside it.
-    already: Option<f64>,
+    /// When the app said what the pointer rests on is already as asked ([`already`]), and where the pointer was: a small
+    /// check beside it while it stays there.
+    already: Option<(f64, Option<Pos2>)>,
     /// A light taken off a control whose menu closed under it: not lit again while the pointer still stands there.
     unlit: Option<Rect>,
     /// Reading commands the app acts out all the same, as it shows them in the window ([`act_out_reads`]).
@@ -664,7 +668,7 @@ pub fn right_clicked(ctx: &Context, at: Pos2) {
 /// beside it a moment, in the accent, with no click and no words.
 pub fn already(ctx: &Context) {
     let now = ctx.input(|i| i.time);
-    ctx.with_plugin(|p: &mut Plugin| p.already = Some(now));
+    ctx.with_plugin(|p: &mut Plugin| p.already = Some((now, p.pos)));
 }
 
 /// What the app clicked is gone (a menu closed, a view ended): its ring and light go with it, never left on what was
@@ -1022,7 +1026,11 @@ impl Act {
 
     /// How long the running leg takes, in seconds.
     fn leg_time(&self) -> f64 {
-        self.legs.get(self.leg).map_or(0.0, |(_, seconds)| seconds * self.speed)
+        self.legs.get(self.leg).map_or(0.0, |(leg, seconds)| {
+            // A drag or a box goes at its own pace however many stops share the request's time, so where it goes shows
+            let dragged = matches!(leg, Leg::Trace(i) if self.places.get(*i).is_some_and(|place| matches!(place.how, How::Drag | How::Box)));
+            if dragged && !self.skip_button { seconds * self.speed.max(1.0) } else { seconds * self.speed }
+        })
     }
 
     /// How far through its running leg the show is, from 0 to 1.
@@ -1376,6 +1384,7 @@ impl Plugin {
             act.plan(now, share, last_button);
         }
         let ripple = if act.skip_button { 0.6 } else { 1.0 };
+        let app_click = self.clicked;
         while let Some((leg, _)) = act.legs.get(act.leg).cloned() {
             let time = act.leg_time();
             let t = ((now - act.leg_began) / time.max(1e-6)).min(1.0);
@@ -1386,8 +1395,14 @@ impl Plugin {
                     } else if act.places.get(*i).is_some_and(|place| place.missed.is_some()) && act.waited < LATER {
                         // Its place comes with what the click before opens (a dialog, a new shape): the glide starts
                         // once it shows, from where the pointer is, never jumping onto it part way
-                        act.waited += last.map_or(0.0, |last| (now - last).max(0.0));
+                        let dt = last.map_or(0.0, |last| (now - last).max(0.0));
+                        act.waited += dt;
                         act.leg_began = now;
+                        // What it stood on is gone (a menu's pick): it waits on the work instead of on what came under it
+                        if let (Some(to), Some(at)) = (act.work.waits_at, self.pos) {
+                            self.pos = Some(at.lerp(to, 1.0 - (-(dt as f32) * 14.0).exp()));
+                            act.from = self.pos.unwrap_or(act.from);
+                        }
                         return false;
                     }
                 }
@@ -1403,10 +1418,15 @@ impl Plugin {
                 Leg::Click(i) => self.pos = act.places.get(*i).and_then(|place| place.path.first().copied()).or(self.pos),
                 Leg::Pause => self.pos = Some(act.from),
             }
-            if t < 1.0 {
+            // A pick the app clicked whose menu or dialog is gone with the click: nothing is left there to stand on, so the
+            // pointer goes on at once instead of standing out the end of the click on what came under it
+            let gone = matches!(leg, Leg::Click(i) if act.places.get(i).and_then(|place| place.button).is_some_and(|button| {
+                app_click.is_some_and(|(at, _)| button.expand(2.0).contains(at)) && !still_shown(host, button)
+            }));
+            if t < 1.0 && !gone {
                 return false;
             }
-            act.leg_began += time;
+            act.leg_began = if gone { now.min(act.leg_began + time) } else { act.leg_began + time };
             act.leg += 1;
             act.waited = 0.0;
             act.from = self.pos.unwrap_or(act.from);
@@ -1661,7 +1681,11 @@ impl Plugin {
             check(&painter, pos, size, ((now - closed) / 0.2).clamp(0.0, 1.0) as f32, accent, fade * alpha);
         }
         // Already as asked: a small check above and to the right of the tip, drawn in quickly, gone with a short fade
-        if let Some(since) = self.already.map(|at| now - at) {
+        // It goes once the pointer moves on: it is about what the pointer rests on
+        if self.already.is_some_and(|(_, at)| at.is_some_and(|at| at.distance(pos) > 6.0)) {
+            self.already = None;
+        }
+        if let Some(since) = self.already.map(|(at, _)| now - at) {
             if since < ALREADY {
                 let fade = (((ALREADY - since) / ALREADY_OUT).clamp(0.0, 1.0)) as f32;
                 already_badge(&painter, pos + vec2(19.0, -9.0) * size, size, (since / 0.12).clamp(0.0, 1.0) as f32, accent, fade * alpha);
@@ -1688,20 +1712,26 @@ impl Plugin {
             pos2(pos.x - room.x - gap, pos.y - room.y - gap),
         ];
         let screen = ctx.content_rect();
-        let tips = tooltips(ctx);
-        let clear: &[Rect] = self.act.as_ref().or(self.ran.as_ref().map(|(act, _)| act)).map_or(&[], |act| &act.work.clear);
-        // The first side that covers nothing of a tooltip the window shows by the pointer or of what the app keeps clear
-        // (a value, a box beside it); with none, the side that covers least, a tooltip counting most. Off the window it
-        // is no side.
-        let covered = |named: Rect, keep: &Rect| {
-            let over = named.intersect(*keep);
-            if over.is_positive() { over.area() } else { 0.0 }
-        };
+        // Clear of a tooltip the window shows by the pointer, of the keys beside it, of the field being typed in and the
+        // control worked (the value being set), and of what the app keeps clear (a value, a box beside it)
+        let mut keep: Vec<(Rect, f32)> = tooltips(ctx).into_iter().map(|tip| (tip, 8.0)).collect();
+        let worked = self.worked_rects(ctx, place);
+        if let Some((keys, _)) = &self.keys {
+            keep.push((keycap_rect(&painter, pos, keys, &worked), 8.0));
+        }
+        keep.extend(worked.iter().copied());
+        // Beside the tip on each side, then just above or below the field or control worked, by the tip
+        let mut sides = sides.to_vec();
+        for (around, _) in worked.iter().filter(|(_, weight)| *weight > 1.0) {
+            sides.push(pos2(pos.x + gap, around.bottom() + gap));
+            sides.push(pos2(pos.x + gap, around.top() - room.y - gap));
+            sides.push(pos2(pos.x - room.x - gap, around.bottom() + gap));
+        }
+        // The first side that covers nothing kept; with none, the side that covers least, weighted. Off the window it is
+        // no side.
         let cost = |at: &Pos2| {
             let named = Rect::from_min_size(*at, room);
-            screen
-                .contains_rect(named)
-                .then(|| tips.iter().map(|keep| covered(named, keep) * 8.0).sum::<f32>() + clear.iter().map(|keep| covered(named, keep)).sum::<f32>())
+            screen.contains_rect(named).then(|| covered(named, &keep))
         };
         let at = sides.iter().filter_map(|at| cost(at).map(|cost| (*at, cost))).min_by(|a, b| a.1.total_cmp(&b.1)).map_or(sides[0], |(at, _)| at);
         tag(&painter, at, &name, colour, ink(colour), alpha, size);
@@ -1757,6 +1787,28 @@ impl Plugin {
         }
     }
 
+    /// What the pointer's name and keys keep clear of, each with its weight: the field being typed in (the window's
+    /// focus, a field's size) and the control the pointer works or worked last (the value being set) most, then what the
+    /// app keeps clear.
+    fn worked_rects(&self, ctx: &Context, place: Option<(&Leg, &Place)>) -> Vec<(Rect, f32)> {
+        let screen = ctx.content_rect();
+        let field = ctx
+            .memory(|memory| memory.focused())
+            .and_then(|id| ctx.read_response(id))
+            .map(|response| response.rect)
+            .filter(|rect| rect.is_positive() && rect.width() < screen.width() * 0.4);
+        let act = self.act.as_ref().or(self.ran.as_ref().map(|(act, _)| act));
+        let control = match place {
+            Some((_, place)) => place.button,
+            None => self.act.is_none().then(|| self.ran.as_ref().and_then(|(ran, _)| ran.places.last()?.button)).flatten(),
+        };
+        // A field, a row or a button: a big control (a picture, a thumbnail) shows round the name
+        let small = |rect: &Rect| rect.is_finite() && rect.height() < 60.0;
+        let mut out: Vec<(Rect, f32)> = field.into_iter().chain(control.filter(small)).filter(small).map(|rect| (rect, 8.0)).collect();
+        out.extend(act.map_or(&[][..], |act| &act.work.clear[..]).iter().map(|rect| (*rect, 1.0)));
+        out
+    }
+
     /// The keys of the command beside the pointer, until their time is up.
     fn paint_keys(&mut self, ctx: &Context, now: f64, pos: Pos2) {
         if self.keys.as_ref().is_some_and(|(_, until)| now > *until) {
@@ -1764,8 +1816,9 @@ impl Plugin {
         }
         if let Some((keys, _)) = &self.keys {
             let painter = ctx.layer_painter(LayerId::new(Order::Debug, Id::unique("craft_agent_pointer")));
-            let clear = self.act.as_ref().or(self.ran.as_ref().map(|(act, _)| act)).map_or(&[][..], |act| &act.work.clear[..]);
-            keycap(&painter, pos, keys, clear, (1.0 - self.near) * (1.0 - self.behind));
+            let place = self.act.as_ref().and_then(Act::place_now).map(|(leg, place)| (leg.clone(), place.clone()));
+            let worked = self.worked_rects(ctx, place.as_ref().map(|(leg, place)| (leg, place)));
+            keycap(&painter, keycap_rect(&painter, pos, keys, &worked), keys, (1.0 - self.near) * (1.0 - self.behind));
         }
         if self.press.is_some_and(|(_, until)| now > until) {
             self.press = None;
@@ -1788,29 +1841,50 @@ fn tooltips(ctx: &Context) -> Vec<Rect> {
     })
 }
 
-/// Keys drawn as a key above and to the left of the pointer's tip, clear of its name below it and of the field the
-/// pointer types in (a value typed shows on the field's line, under the tip).
-fn keycap(painter: &egui::Painter, at: Pos2, keys: &str, clear: &[Rect], alpha: f32) {
-    let font = FontId::proportional(13.0);
-    let galley = painter.layout_no_wrap(keys.to_owned(), font, Color32::WHITE);
-    let size = galley.size() + vec2(14.0, 8.0);
+/// How much of `rect` the kept rects cover, each by its weight.
+fn covered(rect: Rect, keep: &[(Rect, f32)]) -> f32 {
+    keep.iter()
+        .map(|(kept, weight)| {
+            let over = rect.intersect(*kept);
+            if over.is_positive() { over.area() * weight } else { 0.0 }
+        })
+        .sum()
+}
+
+/// Where keys go beside the pointer's tip at `at`: above and to the left of it, else above and to the right, left of
+/// it, below and to the left, else just above, below or beside the field or control worked. The first that covers
+/// nothing of the pointer itself or of `worked` (the field being typed in, the value being set), else the one covering
+/// least.
+fn keycap_rect(painter: &egui::Painter, at: Pos2, keys: &str, worked: &[(Rect, f32)]) -> Rect {
+    let size = painter.layout_no_wrap(keys.to_owned(), FontId::proportional(13.0), Color32::WHITE).size() + vec2(14.0, 8.0);
     let screen = painter.ctx().content_rect();
     let fit = |corner: Pos2| pos2(corner.x.clamp(screen.left() + 2.0, screen.right() - size.x - 2.0), corner.y.clamp(screen.top() + 2.0, screen.bottom() - size.y - 2.0));
-    // Above and to the left of the tip, else above and to the right, left of it, below and to the left: the first that
-    // covers nothing the app keeps clear (the field being typed in, a value beside it), else the one covering least
-    let corners = [
+    let mut corners = vec![
         pos2(at.x - size.x - 10.0, at.y - size.y - 22.0),
         pos2(at.x + 10.0, at.y - size.y - 22.0),
         pos2(at.x - size.x - 14.0, at.y - size.y / 2.0),
         pos2(at.x - size.x - 10.0, at.y + 26.0),
-    ]
-    .map(fit);
-    let cost = |corner: &Pos2| {
-        let rect = Rect::from_min_size(*corner, size);
-        clear.iter().map(|keep| rect.intersect(*keep)).filter(|over| over.is_positive()).map(|over| over.area()).sum::<f32>()
-    };
-    let corner = corners.iter().map(|corner| (*corner, cost(corner))).min_by(|a, b| a.1.total_cmp(&b.1)).map_or(corners[0], |(corner, _)| corner);
-    let rect = Rect::from_min_size(corner, size);
+    ];
+    for (around, _) in worked.iter().filter(|(_, weight)| *weight > 1.0) {
+        corners.push(pos2(at.x - size.x - 10.0, around.top() - size.y - 4.0));
+        corners.push(pos2(at.x - size.x - 10.0, around.bottom() + 4.0));
+        corners.push(pos2(around.left() - size.x - 6.0, around.center().y - size.y / 2.0));
+        corners.push(pos2(around.right() + 6.0, around.center().y - size.y / 2.0));
+    }
+    let mut keep = worked.to_vec();
+    keep.push((Rect::from_min_size(at - vec2(2.0, 2.0), vec2(18.0, 24.0)), 4.0));
+    corners
+        .into_iter()
+        .map(fit)
+        .map(|corner| Rect::from_min_size(corner, size))
+        .map(|rect| (rect, covered(rect, &keep)))
+        .min_by(|a, b| a.1.total_cmp(&b.1))
+        .map_or(Rect::from_min_size(fit(pos2(at.x - size.x - 10.0, at.y - size.y - 22.0)), size), |(rect, _)| rect)
+}
+
+/// Keys drawn as a key at `rect` beside the pointer ([`keycap_rect`]).
+fn keycap(painter: &egui::Painter, rect: Rect, keys: &str, alpha: f32) {
+    let galley = painter.layout_no_wrap(keys.to_owned(), FontId::proportional(13.0), Color32::WHITE);
     painter.rect_filled(rect.translate(vec2(0.0, 3.0)), 5.0, Color32::from_rgb(0x0b, 0x0c, 0x0e).gamma_multiply(alpha));
     painter.rect_filled(rect, 5.0, CHIP.gamma_multiply(alpha));
     painter.rect_stroke(rect, 5.0, Stroke::new(1.2, Color32::from_rgb(0x8a, 0x8d, 0x93).gamma_multiply(alpha)), egui::StrokeKind::Inside);
