@@ -1720,15 +1720,9 @@ impl Plugin {
             keep.push((keycap_rect(&painter, pos, keys, &worked), 8.0));
         }
         keep.extend(worked.iter().copied());
-        // Beside the tip on each side, then just above or below the field or control worked, by the tip
-        let mut sides = sides.to_vec();
-        for (around, _) in worked.iter().filter(|(_, weight)| *weight > 1.0) {
-            sides.push(pos2(pos.x + gap, around.bottom() + gap));
-            sides.push(pos2(pos.x + gap, around.top() - room.y - gap));
-            sides.push(pos2(pos.x - room.x - gap, around.bottom() + gap));
-        }
-        // The first side that covers nothing kept; with none, the side that covers least, weighted. Off the window it is
-        // no side.
+        // Always one of the sides touching the tip, so the name goes with the pointer: what it keeps clear only picks
+        // which. The first side that covers nothing kept; with none, the side that covers least, weighted. Off the
+        // window it is no side.
         let cost = |at: &Pos2| {
             let named = Rect::from_min_size(*at, room);
             screen.contains_rect(named).then(|| covered(named, &keep))
