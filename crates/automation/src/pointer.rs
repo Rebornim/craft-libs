@@ -453,6 +453,8 @@ struct Plugin {
     /// When the app said what the pointer rests on is already as asked ([`already`]), and where the pointer was: a small
     /// check beside it while it stays there.
     already: Option<(f64, Option<Pos2>)>,
+    /// Which side of the tip its name went last: it stays there while that side is about as clear as the clearest.
+    side: usize,
     /// A light taken off a control whose menu closed under it: not lit again while the pointer still stands there.
     unlit: Option<Rect>,
     /// Reading commands the app acts out all the same, as it shows them in the window ([`act_out_reads`]).
@@ -1720,6 +1722,8 @@ impl Plugin {
             keep.push((keycap_rect(&painter, pos, keys, &worked), 8.0));
         }
         keep.extend(worked.iter().copied());
+        // And of the words of the controls about the tip (a button's caption, a field's label), less than of the above
+        keep.extend(words_near(ctx, pos).into_iter().map(|rect| (rect, 2.0)));
         // Always one of the sides touching the tip, so the name goes with the pointer: what it keeps clear only picks
         // which. The first side that covers nothing kept; with none, the side that covers least, weighted. Off the
         // window it is no side.
@@ -1727,8 +1731,10 @@ impl Plugin {
             let named = Rect::from_min_size(*at, room);
             screen.contains_rect(named).then(|| covered(named, &keep))
         };
-        let at = sides.iter().filter_map(|at| cost(at).map(|cost| (*at, cost))).min_by(|a, b| a.1.total_cmp(&b.1)).map_or(sides[0], |(at, _)| at);
-        tag(&painter, at, &name, colour, ink(colour), alpha, size);
+        let costs: Vec<Option<f32>> = sides.iter().map(cost).collect();
+        // The side it had stays while it covers at most a fifth of the name more than the clearest: no flicker as it moves
+        self.side = side_kept(&costs, self.side, room.x * room.y * 0.2);
+        tag(&painter, sides[self.side], &name, colour, ink(colour), alpha, size);
     }
 
     /// The button it clicks, lit up a moment with its own words still readable on it; a button that is gone (a menu
@@ -1833,6 +1839,31 @@ fn tooltips(ctx: &Context) -> Vec<Rect> {
             .filter_map(|layer| memory.area_rect(layer.id))
             .collect()
     })
+}
+
+/// The side whose cost is least, of those on the window (`None` off it), unless the side `had` costs at most `slack`
+/// more: then that one.
+fn side_kept(costs: &[Option<f32>], had: usize, slack: f32) -> usize {
+    let best = costs.iter().enumerate().filter_map(|(side, cost)| cost.map(|cost| (side, cost))).min_by(|a, b| a.1.total_cmp(&b.1));
+    let kept = costs.get(had).copied().flatten();
+    match best {
+        Some((_, cost)) if kept.is_some_and(|kept| kept <= cost + slack) => had,
+        Some((side, _)) => side,
+        None => 0,
+    }
+}
+
+/// The named controls about the tip at `at`, small enough to be a caption or a label, not a panel.
+fn words_near(ctx: &Context, at: Pos2) -> Vec<Rect> {
+    let host = WindowHost::of(ctx);
+    let Some(tree) = host.access_tree_view(ViewportId::ROOT) else { return Vec::new() };
+    let about = Rect::from_center_size(at, vec2(260.0, 120.0));
+    tree.keys()
+        .into_iter()
+        .filter(|key| tree.name_of(*key).is_some_and(|name| !name.trim().is_empty()))
+        .filter_map(|key| tree.bounds_of(key))
+        .filter(|rect| rect.is_finite() && rect.is_positive() && rect.height() < 40.0 && rect.width() < 320.0 && rect.intersects(about))
+        .collect()
 }
 
 /// How much of `rect` the kept rects cover, each by its weight.
@@ -2171,6 +2202,11 @@ fn tag(painter: &egui::Painter, at: Pos2, text: &str, fill: Color32, ink: Color3
 /// The dark chip under the name, which names the action.
 const CHIP: Color32 = Color32::from_rgb(0x17, 0x18, 0x1a);
 
+/// The dark rim outside a pointer's white edge, faded as the edge is.
+fn rim(edge: Color32) -> Color32 {
+    CHIP.gamma_multiply(f32::from(edge.a()) / 255.0)
+}
+
 const ARROW: [(f32, f32); 7] = [(0.0, 0.0), (0.0, 17.0), (4.5, 13.0), (7.5, 20.0), (10.5, 18.8), (7.5, 12.0), (13.0, 12.0)];
 
 fn arrow(painter: &egui::Painter, at: Pos2, scale: Vec2, fill: Color32, edge: Color32) {
@@ -2182,6 +2218,8 @@ fn arrow(painter: &egui::Painter, at: Pos2, scale: Vec2, fill: Color32, edge: Co
     for [a, b, c] in [[0, 1, 2], [0, 2, 5], [0, 5, 6], [2, 3, 4], [2, 4, 5]] {
         mesh.add_triangle(a, b, c);
     }
+    // A dark rim outside the white edge: the arrow reads on an accent-filled button as on a pale one
+    painter.add(egui::Shape::closed_line(points.clone(), Stroke::new(4.0, rim(edge))));
     painter.add(egui::Shape::closed_line(points.clone(), Stroke::new(1.5, edge)));
     painter.add(mesh);
 }
@@ -2190,7 +2228,7 @@ fn arrow(painter: &egui::Painter, at: Pos2, scale: Vec2, fill: Color32, edge: Co
 /// accent, filled where the shape is solid.
 fn glyph(painter: &egui::Painter, at: Pos2, scale: Vec2, lines: &[(bool, &[(f32, f32)])], solid: bool, fill: Color32, edge: Color32) {
     let width = (scale.x + scale.y) / 2.0;
-    for (line_width, colour) in [(5.0, edge), (2.2, fill)] {
+    for (line_width, colour) in [(6.5, rim(edge)), (5.0, edge), (2.2, fill)] {
         for (closed, points) in lines {
             let points: Vec<Pos2> = points.iter().map(|(x, y)| at + vec2(*x * scale.x, *y * scale.y)).collect();
             if solid && *closed {
