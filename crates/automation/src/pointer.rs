@@ -538,6 +538,7 @@ pub fn quiet(ctx: &Context) {
     let now = ctx.input(|i| i.time);
     ctx.with_plugin(|p: &mut Plugin| {
         if let Some(act) = p.act.take() {
+            eprintln!("APDIAG set-quiet {} id={:x}", act.command, act.id);
             p.quiet = Some(act.id);
         }
         (p.keys, p.lit) = (None, None);
@@ -805,6 +806,7 @@ pub(crate) fn ready(request: &ControlRequest) -> bool {
     let hurry = request.deadline.is_some_and(|at| at.saturating_duration_since(craft_ui::runtime::motion::now()) < DEADLINE_MARGIN);
     let host = WindowHost::of(ctx);
     if hurry || !host.visible() {
+        eprintln!("APDIAG hurry={hurry} visible={} {command}", host.visible());
         ctx.with_plugin(|p: &mut Plugin| p.act = None);
         return true;
     }
@@ -819,9 +821,11 @@ pub(crate) fn ready(request: &ControlRequest) -> bool {
             return true;
         }
         if p.off || p.quiet == Some(id) {
+            eprintln!("APDIAG pass-quiet {command} id={id:x} off={} act={:?}", p.off, p.act.as_ref().map(|act| (act.id, act.command.clone())));
             return true;
         }
         if p.act.as_ref().is_none_or(|act| act.id != id) {
+            eprintln!("APDIAG new-act {command} id={id:x}");
             p.worked = Some(now);
             let count = p.ran.as_ref().filter(|(ran, at)| ran.command == command && now - at < AGAIN).map_or(1, |(ran, _)| ran.count + 1);
             p.follow_run(&command, count, now);
