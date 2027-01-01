@@ -37,7 +37,7 @@ use craft_ui::runtime::windows::WindowHost;
 use egui::{Align2, Color32, Context, FontId, Id, LayerId, Order, Pos2, Rect, Shape, Stroke, Vec2, ViewportId, pos2, vec2};
 use serde_json::Value;
 
-use crate::control::ControlRequest;
+use crate::control::{ControlRequest, Dispatch};
 
 /// The most one request is acted out for, in seconds.
 pub const BUDGET: f64 = 1.3;
@@ -289,7 +289,10 @@ enum Leg {
 /// A command the pointer acts out or has just acted out.
 #[derive(Clone)]
 struct Act {
+    /// One per command acted out, never given again: the app tells a new command from the one before by it
     id: usize,
+    /// The request's own dispatch, held so that no other request can be given its address while this one is known
+    dispatch: Dispatch,
     command: String,
     params: Value,
     /// The app gave its clicks for it ([`clicked`]): each rang as it was given, so it lands with no ring of its own.
@@ -375,6 +378,8 @@ const PRESS_SHOWN: f64 = 0.7;
 #[derive(Default)]
 struct Plugin {
     off: bool,
+    /// The commands acted out so far: the next one's id
+    acts: usize,
     /// The window shows something the pointer must not be seen on, such as a slide show to an audience: it still acts
     /// there, undrawn ([`set_hidden`]).
     hidden: bool,
@@ -429,7 +434,7 @@ struct Plugin {
     /// The person's input is refused the whole time the agent works.
     locked: bool,
     /// The request the app does without its show ([`quiet`]), and until when the turning mark shows.
-    quiet: Option<usize>,
+    quiet: Option<Dispatch>,
     busy_until: f64,
     /// When the person's input was last refused: the pointer shakes.
     shaken: Option<f64>,
@@ -538,7 +543,7 @@ pub fn quiet(ctx: &Context) {
     let now = ctx.input(|i| i.time);
     ctx.with_plugin(|p: &mut Plugin| {
         if let Some(act) = p.act.take() {
-            p.quiet = Some(act.id);
+            p.quiet = Some(act.dispatch);
         }
         (p.keys, p.lit) = (None, None);
         p.busy_until = now + BUSY;
@@ -818,10 +823,16 @@ pub(crate) fn ready(request: &ControlRequest) -> bool {
             p.act = None;
             return true;
         }
-        if p.off || p.quiet == Some(id) {
+        if p.off {
             return true;
         }
-        if p.act.as_ref().is_none_or(|act| act.id != id) {
+        // The request done without its show runs now, once: a later request given its freed address is acted out
+        if p.quiet.as_ref().is_some_and(|quiet| quiet.id() == id) {
+            p.quiet = None;
+            return true;
+        }
+        if p.act.as_ref().is_none_or(|act| act.dispatch.id() != id) {
+            p.acts += 1;
             p.worked = Some(now);
             let count = p.ran.as_ref().filter(|(ran, at)| ran.command == command && now - at < AGAIN).map_or(1, |(ran, _)| ran.count + 1);
             p.follow_run(&command, count, now);
@@ -831,7 +842,8 @@ pub(crate) fn ready(request: &ControlRequest) -> bool {
             // A command that finds nothing on screen still shows its name where the pointer is
             let from = *p.pos.get_or_insert(centre);
             p.act = Some(Act {
-                id,
+                id: p.acts,
+                dispatch: request.dispatch.clone(),
                 command,
                 params,
                 steps,
@@ -1480,7 +1492,7 @@ impl Plugin {
         let answers = std::mem::take(&mut *self.answers.lock().unwrap_or_else(PoisonError::into_inner));
         let mut early = Vec::new();
         for (id, error) in answers {
-            let Some((ran, at)) = self.ran.as_ref().filter(|(act, _)| act.id == id) else { continue };
+            let Some((ran, at)) = self.ran.as_ref().filter(|(act, _)| act.dispatch.id() == id) else { continue };
             // What it changed comes from the app at its next frame: the answer waits for it, briefly
             if !ran.after && now - at < SETTLE {
                 early.push((id, error));
