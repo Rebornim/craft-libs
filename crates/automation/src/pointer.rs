@@ -2203,7 +2203,7 @@ fn tag(painter: &egui::Painter, at: Pos2, text: &str, fill: Color32, ink: Color3
 const CHIP: Color32 = Color32::from_rgb(0x17, 0x18, 0x1a);
 
 /// The dark rim outside a pointer's white edge, faded as the edge is.
-fn rim(edge: Color32) -> Color32 {
+fn dark_edge(edge: Color32) -> Color32 {
     CHIP.gamma_multiply(f32::from(edge.a()) / 255.0)
 }
 
@@ -2219,7 +2219,7 @@ fn arrow(painter: &egui::Painter, at: Pos2, scale: Vec2, fill: Color32, edge: Co
         mesh.add_triangle(a, b, c);
     }
     // A dark rim outside the white edge: the arrow reads on an accent-filled button as on a pale one
-    painter.add(egui::Shape::closed_line(points.clone(), Stroke::new(4.0, rim(edge))));
+    painter.add(egui::Shape::closed_line(points.clone(), Stroke::new(4.0, dark_edge(edge))));
     painter.add(egui::Shape::closed_line(points.clone(), Stroke::new(1.5, edge)));
     painter.add(mesh);
 }
@@ -2228,7 +2228,7 @@ fn arrow(painter: &egui::Painter, at: Pos2, scale: Vec2, fill: Color32, edge: Co
 /// accent, filled where the shape is solid.
 fn glyph(painter: &egui::Painter, at: Pos2, scale: Vec2, lines: &[(bool, &[(f32, f32)])], solid: bool, fill: Color32, edge: Color32) {
     let width = (scale.x + scale.y) / 2.0;
-    for (line_width, colour) in [(6.5, rim(edge)), (5.0, edge), (2.2, fill)] {
+    for (line_width, colour) in [(6.5, dark_edge(edge)), (5.0, edge), (2.2, fill)] {
         for (closed, points) in lines {
             let points: Vec<Pos2> = points.iter().map(|(x, y)| at + vec2(*x * scale.x, *y * scale.y)).collect();
             if solid && *closed {
