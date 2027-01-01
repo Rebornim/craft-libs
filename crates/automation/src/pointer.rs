@@ -1723,7 +1723,7 @@ impl Plugin {
         }
         keep.extend(worked.iter().copied());
         // And of the words of the controls about the tip (a button's caption, a field's label), less than of the above
-        keep.extend(words_near(ctx, pos).into_iter().map(|rect| (rect, 2.0)));
+        keep.extend(words_near(ctx, pos).into_iter().map(|rect| (rect, 3.0)));
         // Always one of the sides touching the tip, so the name goes with the pointer: what it keeps clear only picks
         // which. The first side that covers nothing kept; with none, the side that covers least, weighted. Off the
         // window it is no side.
@@ -1853,14 +1853,14 @@ fn side_kept(costs: &[Option<f32>], had: usize, slack: f32) -> usize {
     }
 }
 
-/// The named controls about the tip at `at`, small enough to be a caption or a label, not a panel.
+/// The controls about the tip at `at`, small enough to be a caption, a label or a field with its value, not a panel:
+/// named or not (a choice box shows its value, not its name).
 fn words_near(ctx: &Context, at: Pos2) -> Vec<Rect> {
     let host = WindowHost::of(ctx);
     let Some(tree) = host.access_tree_view(ViewportId::ROOT) else { return Vec::new() };
     let about = Rect::from_center_size(at, vec2(260.0, 120.0));
     tree.keys()
         .into_iter()
-        .filter(|key| tree.name_of(*key).is_some_and(|name| !name.trim().is_empty()))
         .filter_map(|key| tree.bounds_of(key))
         .filter(|rect| rect.is_finite() && rect.is_positive() && rect.height() < 40.0 && rect.width() < 320.0 && rect.intersects(about))
         .collect()
