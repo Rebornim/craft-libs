@@ -220,8 +220,17 @@ impl RibbonRow<'_> {
             let first = first.unwrap_or(unit);
             let (start, end) = if rtl { (body.max.x - extent, first.max.x) } else { (first.min.x, body.min.x + extent) };
             let slots = (if start < view.min.x - 0.5 { chevron } else { 0.0 }, if end > view.max.x + 0.5 { chevron } else { 0.0 });
-            if unit.min.x < view.min.x + slots.0 - 0.5 || unit.max.x > view.max.x - slots.1 + 0.5 {
+            let hidden = unit.min.x < view.min.x + slots.0 - 0.5 || unit.max.x > view.max.x - slots.1 + 0.5;
+            if hidden {
                 ui.set_clip_rect(Rect::NOTHING);
+            }
+            {
+                thread_local! { static SEEN: std::cell::RefCell<std::collections::HashMap<u64, String>> = std::cell::RefCell::new(std::collections::HashMap::new()); }
+                let line = format!("hidden={hidden} at={at} unit=[{:.0},{:.0}] view=[{:.0},{:.0}] slots=({:.0},{:.0}) start={:.0} end={:.0} extent={:.0} body.min={:.0} clip=[{:.0},{:.0}]", unit.min.x, unit.max.x, view.min.x, view.max.x, slots.0, slots.1, start, end, extent, body.min.x, ui.clip_rect().min.x, ui.clip_rect().max.x);
+                let changed = SEEN.with(|seen| seen.borrow_mut().insert(group.key, line.clone()).as_deref() != Some(line.as_str()));
+                if changed {
+                    eprintln!("RIBDIAG pass={} group={} {line}", ui.ctx().cumulative_pass_nr(), group.title.as_str());
+                }
             }
             let level = LEVELS.get(at).copied().unwrap_or(GroupLevel::Collapsed);
             // A ribbon's controls take the ribbon's look: flat buttons, fields as long as the ribbon's.

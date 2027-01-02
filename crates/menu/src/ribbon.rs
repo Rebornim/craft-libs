@@ -392,6 +392,7 @@ fn chevrons(ui: &mut Ui, owner: Id, view: Rect, groups: &[Rect], width: f32) {
             if right_side { Rect::from_min_size(Pos2::new(edges.max.x - width, edges.min.y), size) } else { Rect::from_min_size(edges.min, size) };
         let button = IconButton::new(IconId::new(icon)).label(name).focusable(false).show_at(ui, at);
         if clicked(&button.response) {
+            eprintln!("RIBDIAG pass={} chevron right={right_side} view=[{:.0},{:.0}] groups={:?}", ui.ctx().cumulative_pass_nr(), view.min.x, view.max.x, groups.iter().map(|g| (g.min.x.round(), g.max.x.round())).collect::<Vec<_>>());
             scroll_step(ui.ctx(), owner, view, groups, right_side);
         }
     }
