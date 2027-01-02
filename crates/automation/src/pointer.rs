@@ -1957,6 +1957,8 @@ impl egui::Plugin for Plugin {
         self.drawn = false;
         let now = ctx.input(|i| i.time);
         self.settle(now);
+        // Stopped, it stands where the Esc caught it: no glide on to what changed or to its corner
+        let caught = if self.stopped { self.pos } else { None };
         // Once a command ran, the pointer goes to what it changed and stays there; a command on many things leaves it
         // on its button while they change
         let changed = self
@@ -1990,6 +1992,9 @@ impl egui::Plugin for Plugin {
             && let Some(at) = self.ran.as_ref().and_then(|(ran, _)| ran.work.rests_at)
         {
             self.pos = Some(at);
+        }
+        if let Some(at) = caught {
+            (self.pos, self.park) = (Some(at), None);
         }
         let Some(pos) = self.pos else { return };
         if self.hidden {
