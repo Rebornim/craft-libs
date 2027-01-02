@@ -221,8 +221,9 @@ impl RibbonRow<'_> {
             let (start, end) = if rtl { (body.max.x - extent, first.max.x) } else { (first.min.x, body.min.x + extent) };
             let slots = (if start < view.min.x - 0.5 { chevron } else { 0.0 }, if end > view.max.x + 0.5 { chevron } else { 0.0 });
             let hidden = unit.min.x < view.min.x + slots.0 - 0.5 || unit.max.x > view.max.x - slots.1 + 0.5;
-            if hidden {
-                ui.set_clip_rect(Rect::NOTHING);
+            if slots != (0.0, 0.0) {
+                let inside = Rect::from_x_y_ranges(view.min.x + slots.0..=view.max.x - slots.1, view.y_range());
+                ui.set_clip_rect(view.intersect(inside));
             }
             {
                 thread_local! { static SEEN: std::cell::RefCell<std::collections::HashMap<u64, String>> = std::cell::RefCell::new(std::collections::HashMap::new()); }
